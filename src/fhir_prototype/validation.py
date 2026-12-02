@@ -48,8 +48,9 @@ def link_messages(
         # The HL7 validator fills expression, older validators only the deprecated location.
         path = (issue.get("expression") or issue.get("location") or [""])[0]
         match = ENTRY_PATH.match(path)
-        if match:
-            full_url = bundle["entry"][int(match.group(1))]["fullUrl"]
+        # fullUrl is optional in FHIR, such an entry is rejected later by BundleIndex.
+        full_url = bundle["entry"][int(match.group(1))].get("fullUrl") if match else None
+        if full_url:
             by_full_url.setdefault(full_url, []).append(issue)
         else:
             bundle_messages.append(issue)
