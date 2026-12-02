@@ -22,7 +22,8 @@ def _run_bundle(
     mapping: list[dict[Any, Any]],
 ) -> None:
     """Run all steps for one bundle and hand the result to the importer."""
-    if not validator.is_valid(bundle):
+    validation = validator.validate(bundle)
+    if validation.invalid or validation.bundle_errors:
         raise InvalidBundleError(f"{name} failed validation")
     index = BundleIndex(bundle)
     frames = parse_dates(bundle_to_frames(index))

@@ -5,6 +5,7 @@ import shutil
 import subprocess
 import tempfile
 from abc import ABC, abstractmethod
+from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
 
@@ -57,31 +58,43 @@ def link_messages(
     return by_full_url, bundle_messages
 
 
-def outcome_is_valid(outcome: dict[str, Any]) -> bool:
-    """Log the errors and warnings of a validator OperationOutcome, return False if there is a fatal or error issue."""
-    valid = True
+@dataclass(frozen=True)
+class ValidationResult:
+    """Errors found by a validator: per fullUrl of an invalid resource, and for the bundle itself."""
+
+    invalid: dict[str, list[str]] = field(default_factory=dict)
+    bundle_errors: list[str] = field(default_factory=list)
+
+
+def _errors(issues: list[dict[str, Any]]) -> list[str]:
+    return [_message(issue) for issue in issues if issue.get("severity") in ("fatal", "error")]
+
+
+def outcome_result(bundle: dict[str, Any], outcome: dict[str, Any]) -> ValidationResult:
+    """Log the warnings of a validator OperationOutcome and collect its fatal and error issues.
+
+    The positions in the paths refer to the bundle that was validated, so pass exactly that bundle.
+    """
     for issue in outcome.get("issue", []):
-        severity = issue.get("severity")
-        if severity in ("fatal", "error"):
-            logger.error(_message(issue))
-            valid = False
-        elif severity == "warning":
+        if issue.get("severity") == "warning":
             logger.warning(_message(issue))
-    return valid
+    by_full_url, bundle_messages = link_messages(bundle, outcome)
+    invalid = {full_url: errors for full_url, issues in by_full_url.items() if (errors := _errors(issues))}
+    return ValidationResult(invalid=invalid, bundle_errors=_errors(bundle_messages))
 
 
 class BundleValidator(ABC):
-    """Decides whether a FHIR bundle may be processed."""
+    """Finds the invalid resources of a FHIR bundle and the errors of the bundle itself."""
 
     @abstractmethod
-    def is_valid(self, bundle: dict[str, Any]) -> bool: ...
+    def validate(self, bundle: dict[str, Any]) -> ValidationResult: ...
 
 
 class NoValidation(BundleValidator):
     """Placeholder that accepts every bundle until the external validation is available."""
 
-    def is_valid(self, bundle: dict[str, Any]) -> bool:
-        return True
+    def validate(self, bundle: dict[str, Any]) -> ValidationResult:
+        return ValidationResult()
 
 
 class HapiValidator(BundleValidator):
@@ -101,7 +114,7 @@ class HapiValidator(BundleValidator):
         self.fhir_home = fhir_home
         self.timeout = timeout
 
-    def is_valid(self, bundle: dict[str, Any]) -> bool:
+    def validate(self, bundle: dict[str, Any]) -> ValidationResult:
         selected, ignored = select_resources(bundle, self.profiles)
         if ignored:
             logger.info("Ignored %d resources with a profile outside the mapping", ignored)
@@ -131,4 +144,4 @@ class HapiValidator(BundleValidator):
                 raise RuntimeError(
                     f"FHIR validator wrote no result (exit code {completed.returncode}): {completed.stderr}"
                 )
-            return outcome_is_valid(json.loads(outcome_file.read_text(encoding="utf-8")))
+            return outcome_result(selected, json.loads(outcome_file.read_text(encoding="utf-8")))
