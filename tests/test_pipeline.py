@@ -8,7 +8,7 @@ from fhir_prototype.bundle_loader import InvalidBundleError
 from fhir_prototype.importer import CsvImporter, Importer
 from fhir_prototype.pipeline import run
 from fhir_prototype.validation import BundleValidator, ValidationResult
-from helpers import BASE, FIXTURES, PATIENT, make_bundle, make_encounter, make_observation, write_zip
+from helpers import BASE, ENCOUNTER, FIXTURES, PATIENT, make_bundle, make_encounter, make_observation, write_zip
 
 FIXTURE_NAMES = ["bundle_min.json", "bundle_max_1.json", "bundle_max_2.json"]
 
@@ -154,6 +154,27 @@ def test_run_skips_bundle_with_invalid_patient_or_encounter(tmp_path, caplog, re
     assert "bundle_min.json" in message
     assert full_url in message
     assert "identifier missing" in message
+
+
+def test_run_skips_bundle_with_invalid_encounter_without_dropping_anything(tmp_path, caplog):
+    # The Observation comes before the Encounter, so a drop could be logged before the bundle is skipped.
+    bundle = make_bundle(PATIENT, make_observation(id="o1"), ENCOUNTER)
+    path = write_zip(
+        tmp_path / "delivery.zip",
+        {
+            "broken.json": json.dumps(bundle),
+            "bundle_min.json": (FIXTURES / "bundle_min.json").read_text(encoding="utf-8"),
+        },
+    )
+    invalid = {f"{BASE}/Observation/o1": ["slice not found"], f"{BASE}/Encounter/e1": ["status missing"]}
+    importer = RecordingImporter()
+
+    run(path, importer, validator=FixedValidator(ValidationResult(invalid=invalid)))
+
+    assert [name for name, _, _ in importer.calls] == ["bundle_min.json"]
+    assert [r.getMessage() for r in caplog.records] == [
+        f"Skipping bundle broken.json: broken.json: invalid Encounter {BASE}/Encounter/e1: status missing"
+    ]
 
 
 def test_run_skips_bundle_with_bundle_error(tmp_path, caplog):
