@@ -8,7 +8,14 @@ from pathlib import Path
 import pytest
 
 from fhir_prototype.mapping import load_mapping
-from fhir_prototype.validation import HapiValidator, link_messages, outcome_is_valid, select_resources
+from fhir_prototype.validation import (
+    HapiValidator,
+    NoValidation,
+    ValidationResult,
+    link_messages,
+    outcome_result,
+    select_resources,
+)
 from helpers import ENCOUNTER, FIXTURES, PATIENT, make_bundle, make_observation
 
 MAPPED = "https://example.org/StructureDefinition/heartrate"
@@ -84,37 +91,40 @@ def _outcome(*issues):
     return {"resourceType": "OperationOutcome", "issue": list(issues)}
 
 
-def test_outcome_without_issues_is_valid():
-    assert outcome_is_valid({"resourceType": "OperationOutcome"})
+def test_outcome_without_issues_has_no_errors():
+    assert outcome_result(make_bundle(PATIENT), {"resourceType": "OperationOutcome"}) == ValidationResult()
 
 
-def test_outcome_with_only_warnings_and_information_is_valid(caplog):
+def test_outcome_with_only_warnings_and_information_has_no_errors(caplog):
     outcome = _outcome(_issue("warning", "unknown code"), _issue("information", "no terminology server"))
 
-    assert outcome_is_valid(outcome)
+    assert outcome_result(make_bundle(PATIENT), outcome) == ValidationResult()
     assert [(r.levelno, r.getMessage()) for r in caplog.records] == [
         (logging.WARNING, "Bundle.entry[0].resource: unknown code")
     ]
 
 
-def test_outcome_with_error_is_invalid(caplog):
-    outcome = _outcome(_issue("warning", "unknown code"), _issue("error", "slice not found"))
+@pytest.mark.parametrize("severity", ["error", "fatal"])
+def test_outcome_error_marks_its_resource_as_invalid(severity):
+    bundle = make_bundle(PATIENT, make_observation(id="o1"))
+    outcome = _outcome(
+        _issue("warning", "no performer", "Bundle.entry[1].resource"),
+        _issue(severity, "slice not found", "Bundle.entry[1].resource"),
+    )
 
-    assert not outcome_is_valid(outcome)
-    assert (logging.ERROR, "Bundle.entry[0].resource: slice not found") in [
-        (r.levelno, r.getMessage()) for r in caplog.records
-    ]
+    assert outcome_result(bundle, outcome) == ValidationResult(
+        invalid={bundle["entry"][1]["fullUrl"]: ["Bundle.entry[1].resource: slice not found"]}
+    )
 
 
-def test_outcome_with_fatal_is_invalid():
-    assert not outcome_is_valid(_outcome(_issue("fatal", "cannot parse")))
-
-
-def test_outcome_issue_without_expression_is_logged(caplog):
+def test_outcome_error_without_entry_is_a_bundle_error():
     outcome = _outcome({"severity": "error", "code": "processing", "details": {"text": "no profile"}})
 
-    assert not outcome_is_valid(outcome)
-    assert [r.getMessage() for r in caplog.records] == ["no profile"]
+    assert outcome_result(make_bundle(PATIENT), outcome) == ValidationResult(bundle_errors=["no profile"])
+
+
+def test_no_validation_finds_no_errors():
+    assert NoValidation().validate(make_bundle(PATIENT)) == ValidationResult()
 
 
 class FakeValidatorRun:
@@ -157,28 +167,42 @@ def make_validator(tmp_path, monkeypatch):
     return make
 
 
-def test_hapi_validator_without_issues_is_valid(make_validator):
+def test_hapi_validator_without_issues_finds_no_errors(make_validator):
     validator, _ = make_validator(_outcome())
 
-    assert validator.is_valid(make_bundle(PATIENT))
+    assert validator.validate(make_bundle(PATIENT)) == ValidationResult()
 
 
-def test_hapi_validator_with_only_warnings_is_valid(make_validator):
+def test_hapi_validator_with_only_warnings_finds_no_errors(make_validator):
     validator, _ = make_validator(_outcome(_issue("warning", "unknown code")))
 
-    assert validator.is_valid(make_bundle(PATIENT))
+    assert validator.validate(make_bundle(PATIENT)) == ValidationResult()
 
 
-def test_hapi_validator_with_error_is_invalid(make_validator):
+def test_hapi_validator_with_error_marks_the_resource_as_invalid(make_validator):
     validator, _ = make_validator(_outcome(_issue("error", "slice not found")), returncode=1)
+    bundle = make_bundle(PATIENT)
 
-    assert not validator.is_valid(make_bundle(PATIENT))
+    assert validator.validate(bundle) == ValidationResult(
+        invalid={bundle["entry"][0]["fullUrl"]: ["Bundle.entry[0].resource: slice not found"]}
+    )
+
+
+def test_hapi_validator_links_errors_to_the_selected_bundle(make_validator):
+    # The validator only sees Patient and o1, so entry[1] in its outcome is o1 and not o2.
+    validator, _ = make_validator(_outcome(_issue("error", "slice not found", "Bundle.entry[1].resource")))
+    o1 = make_observation(id="o1")
+    bundle = make_bundle(PATIENT, make_observation(id="o2", meta={"profile": [OTHER]}), o1)
+
+    result = validator.validate(bundle)
+
+    assert list(result.invalid) == [bundle["entry"][2]["fullUrl"]]
 
 
 def test_hapi_validator_calls_validator_for_r4_offline(make_validator, tmp_path):
     validator, fake = make_validator(_outcome())
 
-    validator.is_valid(make_bundle(PATIENT))
+    validator.validate(make_bundle(PATIENT))
 
     assert fake.command[:4] == [
         sys.executable,
@@ -197,7 +221,7 @@ def test_hapi_validator_passes_only_selected_resources(make_validator, caplog):
     validator, fake = make_validator(_outcome())
     other = make_observation(id="o2", meta={"profile": [OTHER]})
 
-    validator.is_valid(make_bundle(PATIENT, ENCOUNTER, make_observation(id="o1"), other))
+    validator.validate(make_bundle(PATIENT, ENCOUNTER, make_observation(id="o1"), other))
 
     assert _types_and_ids(fake.bundle) == [("Patient", "p1"), ("Encounter", "e1"), ("Observation", "o1")]
     assert "Ignored 1 resources with a profile outside the mapping" in caplog.messages
@@ -206,7 +230,7 @@ def test_hapi_validator_passes_only_selected_resources(make_validator, caplog):
 def test_hapi_validator_passes_timeout_to_the_validator_run(make_validator):
     validator, fake = make_validator(_outcome(), timeout=42)
 
-    validator.is_valid(make_bundle(PATIENT))
+    validator.validate(make_bundle(PATIENT))
 
     assert fake.kwargs["timeout"] == 42
 
@@ -215,7 +239,7 @@ def test_hapi_validator_raises_if_validator_writes_no_outcome(make_validator):
     validator, _ = make_validator(None, returncode=2)
 
     with pytest.raises(RuntimeError, match="OutOfMemoryError"):
-        validator.is_valid(make_bundle(PATIENT))
+        validator.validate(make_bundle(PATIENT))
 
 
 def test_hapi_validator_raises_if_java_is_missing(tmp_path):
@@ -237,7 +261,7 @@ def test_hapi_validator_raises_if_jar_is_missing(tmp_path):
     shutil.which("java") is None or not JAR.is_file() or not FHIR_HOME.is_dir() or not PROFILES.is_dir(),
     reason="needs Java, validation/validator_cli.jar, validation/fhir-home and validation/profiles",
 )
-def test_hapi_validator_runs_real_validator_on_bundle_min(caplog):
+def test_hapi_validator_runs_real_validator_on_bundle_min():
     validator = HapiValidator(
         profiles={entry["profile"] for entry in load_mapping()},
         java="java",
@@ -247,13 +271,13 @@ def test_hapi_validator_runs_real_validator_on_bundle_min(caplog):
     )
     bundle = json.loads((FIXTURES / "bundle_min.json").read_text(encoding="utf-8"))
 
-    valid = validator.is_valid(bundle)
+    result = validator.validate(bundle)
 
     # bundle_min.json does not match the ballot.3 profiles yet (see the issue), only observations have errors.
-    errors = [r.getMessage() for r in caplog.records if r.levelno == logging.ERROR]
-    assert not valid
-    assert errors
-    assert all("/*Observation/" in message for message in errors)
+    observations = {e["fullUrl"] for e in bundle["entry"] if e["resource"]["resourceType"] == "Observation"}
+    assert result.invalid
+    assert set(result.invalid) <= observations
+    assert result.bundle_errors == []
 
 
 def _located(severity, text, location):

@@ -6,7 +6,7 @@ import pytest
 from fhir_prototype.bundle_loader import InvalidBundleError
 from fhir_prototype.importer import CsvImporter, Importer
 from fhir_prototype.pipeline import run
-from fhir_prototype.validation import BundleValidator
+from fhir_prototype.validation import BundleValidator, ValidationResult
 from helpers import BASE, FIXTURES, PATIENT, make_bundle, make_encounter, make_observation, write_zip
 
 FIXTURE_NAMES = ["bundle_min.json", "bundle_max_1.json", "bundle_max_2.json"]
@@ -24,14 +24,14 @@ class RecordingValidator(BundleValidator):
     def __init__(self):
         self.seen = []
 
-    def is_valid(self, bundle):
+    def validate(self, bundle):
         self.seen.append(bundle)
-        return True
+        return ValidationResult()
 
 
 class RejectAll(BundleValidator):
-    def is_valid(self, bundle):
-        return False
+    def validate(self, bundle):
+        return ValidationResult(bundle_errors=["rejected"])
 
 
 def _fixture_zip(tmp_path):
