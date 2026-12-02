@@ -70,12 +70,10 @@ def _errors(issues: list[dict[str, Any]]) -> list[str]:
     return [_message(issue) for issue in issues if issue.get("severity") in ("fatal", "error")]
 
 
-def outcome_result(bundle: dict[str, Any], outcome: dict[str, Any]) -> ValidationResult:
-    """Collect the fatal and error issues of a validator OperationOutcome.
-
-    The positions in the paths refer to the bundle that was validated, so pass exactly that bundle.
-    """
-    by_full_url, bundle_messages = link_messages(bundle, outcome)
+def outcome_result(
+    by_full_url: dict[str, list[dict[str, Any]]], bundle_messages: list[dict[str, Any]]
+) -> ValidationResult:
+    """Collect the fatal and error issues of the messages linked by link_messages."""
     invalid = {full_url: errors for full_url, issues in by_full_url.items() if (errors := _errors(issues))}
     return ValidationResult(invalid=invalid, bundle_errors=_errors(bundle_messages))
 
@@ -181,5 +179,7 @@ class HapiValidator(BundleValidator):
                     f"FHIR validator wrote no result (exit code {completed.returncode}): {completed.stderr}"
                 )
             outcome = json.loads(outcome_file.read_text(encoding="utf-8"))
-        self.reporter.report(name, *link_messages(selected, outcome))
-        return outcome_result(selected, outcome)
+        # The positions in the paths refer to the validated bundle, so link the messages to the selected one.
+        linked = link_messages(selected, outcome)
+        self.reporter.report(name, *linked)
+        return outcome_result(*linked)
