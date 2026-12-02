@@ -170,9 +170,11 @@ run('delivery.zip', CsvImporter('output'), validator)
 - Only the Patient, the Encounter and the resources whose `meta.profile` is in the mapping are validated. Other
   resources are left out and logged as ignored. Patient and Encounter are validated against FHIR R4 core.
 - A resource is invalid if the validator reports at least one issue with severity `fatal` or `error` for it. Invalid
-  resources are dropped from the bundle with one warning each, the rest of the bundle is imported. Warnings are logged,
-  information messages are not. Codes that cannot be checked without a terminology server, for example SNOMED CT, only
-  give warnings or information messages.
+  resources are dropped from the bundle with one warning each, the rest of the bundle is imported. Codes that cannot be
+  checked without a terminology server, for example SNOMED CT, only give warnings or information messages.
+- The messages are written by a `ValidationReporter`, by default `ConsoleReporter`. It writes one log line per message
+  with bundle name, severity, `fullUrl` (or `bundle`), path and text. Errors are logged with level ERROR, warnings with
+  WARNING and information messages with INFO, so information messages are hidden unless the log level is lowered.
 - The whole bundle is skipped with a warning if the Patient or the Encounter is invalid, or if there is an error that
   belongs to no resource.
 - The constructor raises `FileNotFoundError` if Java or the jar cannot be found.
