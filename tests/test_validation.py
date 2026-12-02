@@ -8,7 +8,7 @@ from pathlib import Path
 import pytest
 
 from fhir_prototype.mapping import load_mapping
-from fhir_prototype.validation import HapiValidator, outcome_is_valid, select_resources
+from fhir_prototype.validation import HapiValidator, link_messages, outcome_is_valid, select_resources
 from helpers import ENCOUNTER, FIXTURES, PATIENT, make_bundle, make_observation
 
 MAPPED = "https://example.org/StructureDefinition/heartrate"
@@ -254,3 +254,87 @@ def test_hapi_validator_runs_real_validator_on_bundle_min(caplog):
     assert not valid
     assert errors
     assert all("/*Observation/" in message for message in errors)
+
+
+def _located(severity, text, location):
+    return {"severity": severity, "code": "processing", "details": {"text": text}, "location": [location]}
+
+
+def _linked_bundle():
+    return make_bundle(PATIENT, make_observation(id="o1"), make_observation(id="o2"))
+
+
+@pytest.mark.parametrize(
+    "expression",
+    [
+        "Bundle.entry[1].resource",
+        "Bundle.entry[1].resource/*Observation/o1*/.value.ofType(integer)",
+        "Bundle.entry[1].fullUrl",
+    ],
+)
+def test_link_messages_links_message_to_full_url_of_entry(expression):
+    bundle = _linked_bundle()
+    issue = _issue("error", "wrong value type", expression)
+
+    by_full_url, bundle_messages = link_messages(bundle, _outcome(issue))
+
+    assert by_full_url == {bundle["entry"][1]["fullUrl"]: [issue]}
+    assert bundle_messages == []
+
+
+def test_link_messages_keeps_several_messages_of_one_entry_in_order():
+    bundle = _linked_bundle()
+    first = _issue("error", "status missing", "Bundle.entry[2].resource/*Observation/o2*/")
+    second = _issue("warning", "no performer", "Bundle.entry[2].resource/*Observation/o2*/")
+    other = _issue("information", "no terminology server", "Bundle.entry[0].resource")
+
+    by_full_url, _ = link_messages(bundle, _outcome(first, other, second))
+
+    assert by_full_url == {
+        bundle["entry"][2]["fullUrl"]: [first, second],
+        bundle["entry"][0]["fullUrl"]: [other],
+    }
+
+
+@pytest.mark.parametrize("expression", ["Bundle", "Bundle.type"])
+def test_link_messages_keeps_message_without_entry_as_bundle_message(expression):
+    issue = _issue("error", "bundle type not allowed", expression)
+
+    by_full_url, bundle_messages = link_messages(_linked_bundle(), _outcome(issue))
+
+    assert by_full_url == {}
+    assert bundle_messages == [issue]
+
+
+def test_link_messages_uses_location_if_expression_is_missing():
+    bundle = _linked_bundle()
+    issue = _located("error", "status missing", "Bundle.entry[2].resource")
+
+    by_full_url, bundle_messages = link_messages(bundle, _outcome(issue))
+
+    assert by_full_url == {bundle["entry"][2]["fullUrl"]: [issue]}
+    assert bundle_messages == []
+
+
+def test_link_messages_keeps_message_without_path_as_bundle_message():
+    issue = {"severity": "fatal", "code": "exception", "details": {"text": "validator crashed"}}
+
+    by_full_url, bundle_messages = link_messages(_linked_bundle(), _outcome(issue))
+
+    assert by_full_url == {}
+    assert bundle_messages == [issue]
+
+
+def test_link_messages_of_outcome_without_issues_is_empty():
+    assert link_messages(_linked_bundle(), {"resourceType": "OperationOutcome"}) == ({}, [])
+
+
+def test_link_messages_keeps_message_of_entry_without_full_url_as_bundle_message():
+    bundle = _linked_bundle()
+    del bundle["entry"][1]["fullUrl"]
+    issue = _issue("error", "status missing", "Bundle.entry[1].resource")
+
+    by_full_url, bundle_messages = link_messages(bundle, _outcome(issue))
+
+    assert by_full_url == {}
+    assert bundle_messages == [issue]

@@ -1,5 +1,6 @@
 import json
 import logging
+import re
 import shutil
 import subprocess
 import tempfile
@@ -11,6 +12,9 @@ logger = logging.getLogger(__name__)
 
 # No profile in the mapping, validated against FHIR R4 core.
 CORE_TYPES = {"Patient", "Encounter"}
+
+# Position of the entry at the start of a validator path, e.g. Bundle.entry[3].resource/*Observation/o1*/.value
+ENTRY_PATH = re.compile(r"Bundle\.entry\[(\d+)\]")
 
 
 def select_resources(bundle: dict[str, Any], profiles: set[str]) -> tuple[dict[str, Any], int]:
@@ -29,6 +33,28 @@ def _message(issue: dict[str, Any]) -> str:
     text = issue.get("details", {}).get("text", "")
     expression = issue.get("expression", [])
     return f"{expression[0]}: {text}" if expression else text
+
+
+def link_messages(
+    bundle: dict[str, Any], outcome: dict[str, Any]
+) -> tuple[dict[str, list[dict[str, Any]]], list[dict[str, Any]]]:
+    """Group the issues of an OperationOutcome by the fullUrl of their entry, the rest belongs to the bundle.
+
+    The positions in the paths refer to the bundle that was validated, so pass exactly that bundle.
+    """
+    by_full_url: dict[str, list[dict[str, Any]]] = {}
+    bundle_messages = []
+    for issue in outcome.get("issue", []):
+        # The HL7 validator fills expression, older validators only the deprecated location.
+        path = (issue.get("expression") or issue.get("location") or [""])[0]
+        match = ENTRY_PATH.match(path)
+        # fullUrl is optional in FHIR, such an entry is rejected later by BundleIndex.
+        full_url = bundle["entry"][int(match.group(1))].get("fullUrl") if match else None
+        if full_url:
+            by_full_url.setdefault(full_url, []).append(issue)
+        else:
+            bundle_messages.append(issue)
+    return by_full_url, bundle_messages
 
 
 def outcome_is_valid(outcome: dict[str, Any]) -> bool:
