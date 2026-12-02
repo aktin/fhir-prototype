@@ -327,3 +327,14 @@ def test_link_messages_keeps_message_without_path_as_bundle_message():
 
 def test_link_messages_of_outcome_without_issues_is_empty():
     assert link_messages(_linked_bundle(), {"resourceType": "OperationOutcome"}) == ({}, [])
+
+
+def test_link_messages_keeps_message_of_entry_without_full_url_as_bundle_message():
+    bundle = _linked_bundle()
+    del bundle["entry"][1]["fullUrl"]
+    issue = _issue("error", "status missing", "Bundle.entry[1].resource")
+
+    by_full_url, bundle_messages = link_messages(bundle, _outcome(issue))
+
+    assert by_full_url == {}
+    assert bundle_messages == [issue]
