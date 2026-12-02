@@ -32,15 +32,18 @@ class Settings:
 def load_settings(path: Path) -> Settings:
     """Read the settings from a .env file with key=value lines, empty lines and # comments are ignored.
 
-    Raises ValueError if a key is missing, or empty although it is required.
+    Raises ValueError if a line has no =, or if a key is missing, or empty although it is required.
+    A repeated key takes the last value, as java.util.Properties in the DWH does.
     """
     values = {}
-    for line in path.read_text(encoding="utf-8").splitlines():
+    for number, line in enumerate(path.read_text(encoding="utf-8").splitlines(), start=1):
         line = line.strip()
         if not line or line.startswith("#"):
             continue
         # Split at the first = only, a value like connection-url may contain more.
-        key, _, value = line.partition("=")
+        key, separator, value = line.partition("=")
+        if not separator:
+            raise ValueError(f"{path}: line {number} has no '='")
         values[key.strip()] = value.strip()
     for key in KEYS:
         if key not in values:
