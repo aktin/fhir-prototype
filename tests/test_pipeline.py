@@ -1,4 +1,5 @@
 import json
+import logging
 
 import pandas as pd
 import pytest
@@ -32,6 +33,16 @@ class RecordingValidator(BundleValidator):
 class RejectAll(BundleValidator):
     def validate(self, bundle):
         return ValidationResult(bundle_errors=["rejected"])
+
+
+class FixedValidator(BundleValidator):
+    """Returns the same result for every bundle, fullUrls that are not in a bundle do not matter."""
+
+    def __init__(self, result):
+        self.result = result
+
+    def validate(self, bundle):
+        return self.result
 
 
 def _fixture_zip(tmp_path):
@@ -98,3 +109,70 @@ def test_run_fails_when_no_bundle_could_be_processed(tmp_path, caplog):
 
     assert importer.calls == []
     assert len(caplog.records) == 3
+
+
+RASS = "https://fhir.example.org/Observation/icu-rass-8e8c3cbd8f5b"
+
+
+def _zip(tmp_path, *names):
+    entries = {name: (FIXTURES / name).read_text(encoding="utf-8") for name in names}
+    return write_zip(tmp_path / "delivery.zip", entries)
+
+
+def _full_url(resource_type):
+    bundle = json.loads((FIXTURES / "bundle_min.json").read_text(encoding="utf-8"))
+    return next(e["fullUrl"] for e in bundle["entry"] if e["resource"]["resourceType"] == resource_type)
+
+
+def test_run_drops_invalid_resource_and_keeps_the_other_facts(tmp_path, caplog):
+    validator = FixedValidator(ValidationResult(invalid={RASS: ["Bundle.entry[3].resource: slice not found"]}))
+    importer = RecordingImporter()
+
+    run(_zip(tmp_path, "bundle_min.json"), importer, validator=validator)
+
+    [(_, _, result)] = importer.calls
+    assert len(result.facts) == 50
+    assert "icu-rass-8e8c3cbd8f5b" not in set(result.facts["resource_id"])
+    assert [r.levelno for r in caplog.records] == [logging.WARNING]
+    message = caplog.records[0].getMessage()
+    assert "bundle_min.json" in message
+    assert RASS in message
+    assert "slice not found" in message
+
+
+@pytest.mark.parametrize("resource_type", ["Patient", "Encounter"])
+def test_run_skips_bundle_with_invalid_patient_or_encounter(tmp_path, caplog, resource_type):
+    full_url = _full_url(resource_type)
+    validator = FixedValidator(ValidationResult(invalid={full_url: ["identifier missing"]}))
+    importer = RecordingImporter()
+
+    run(_zip(tmp_path, "bundle_min.json", "bundle_max_1.json"), importer, validator=validator)
+
+    assert [name for name, _, _ in importer.calls] == ["bundle_max_1.json"]
+    assert len(caplog.records) == 1
+    message = caplog.records[0].getMessage()
+    assert "bundle_min.json" in message
+    assert full_url in message
+    assert "identifier missing" in message
+
+
+def test_run_skips_bundle_with_bundle_error(tmp_path, caplog):
+    validator = FixedValidator(ValidationResult(bundle_errors=["bundle type not allowed"]))
+
+    with pytest.raises(InvalidBundleError, match="no bundle could be processed"):
+        run(_zip(tmp_path, "bundle_min.json"), RecordingImporter(), validator=validator)
+
+    assert len(caplog.records) == 1
+    assert "bundle_min.json" in caplog.records[0].getMessage()
+    assert "bundle type not allowed" in caplog.records[0].getMessage()
+
+
+def test_run_without_invalid_resources_matches_run_without_validation(tmp_path):
+    path = _zip(tmp_path, "bundle_min.json")
+    validated, unvalidated = RecordingImporter(), RecordingImporter()
+
+    run(path, validated, validator=FixedValidator(ValidationResult()))
+    run(path, unvalidated)
+
+    pd.testing.assert_frame_equal(validated.calls[0][2].facts, unvalidated.calls[0][2].facts)
+    pd.testing.assert_frame_equal(validated.calls[0][2].unmapped, unvalidated.calls[0][2].unmapped)
