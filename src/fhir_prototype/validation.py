@@ -71,29 +71,57 @@ def _errors(issues: list[dict[str, Any]]) -> list[str]:
 
 
 def outcome_result(bundle: dict[str, Any], outcome: dict[str, Any]) -> ValidationResult:
-    """Log the warnings of a validator OperationOutcome and collect its fatal and error issues.
+    """Collect the fatal and error issues of a validator OperationOutcome.
 
     The positions in the paths refer to the bundle that was validated, so pass exactly that bundle.
     """
-    for issue in outcome.get("issue", []):
-        if issue.get("severity") == "warning":
-            logger.warning(_message(issue))
     by_full_url, bundle_messages = link_messages(bundle, outcome)
     invalid = {full_url: errors for full_url, issues in by_full_url.items() if (errors := _errors(issues))}
     return ValidationResult(invalid=invalid, bundle_errors=_errors(bundle_messages))
+
+
+class ValidationReporter(ABC):
+    """Writes the messages of a validator, linked to their resources by link_messages."""
+
+    @abstractmethod
+    def report(
+        self, name: str, by_full_url: dict[str, list[dict[str, Any]]], bundle_messages: list[dict[str, Any]]
+    ) -> None: ...
+
+
+# Information messages are logged with INFO, so they are hidden unless the log level is lowered.
+LOG_LEVELS = {"fatal": logging.ERROR, "error": logging.ERROR, "warning": logging.WARNING}
+
+
+def _line(name: str, where: str, issue: dict[str, Any]) -> str:
+    severity = issue.get("severity", "")
+    text = issue.get("details", {}).get("text", "")
+    path = (issue.get("expression") or issue.get("location") or [""])[0]
+    return f"{name}: {severity} {where} {path}: {text}" if path else f"{name}: {severity} {where}: {text}"
+
+
+class ConsoleReporter(ValidationReporter):
+    """Writes one log line per message, with the log level of its severity."""
+
+    def report(
+        self, name: str, by_full_url: dict[str, list[dict[str, Any]]], bundle_messages: list[dict[str, Any]]
+    ) -> None:
+        linked = [(full_url, issue) for full_url, issues in by_full_url.items() for issue in issues]
+        for where, issue in linked + [("bundle", issue) for issue in bundle_messages]:
+            logger.log(LOG_LEVELS.get(issue.get("severity", ""), logging.INFO), "%s", _line(name, where, issue))
 
 
 class BundleValidator(ABC):
     """Finds the invalid resources of a FHIR bundle and the errors of the bundle itself."""
 
     @abstractmethod
-    def validate(self, bundle: dict[str, Any]) -> ValidationResult: ...
+    def validate(self, name: str, bundle: dict[str, Any]) -> ValidationResult: ...
 
 
 class NoValidation(BundleValidator):
     """Placeholder that accepts every bundle until the external validation is available."""
 
-    def validate(self, bundle: dict[str, Any]) -> ValidationResult:
+    def validate(self, name: str, bundle: dict[str, Any]) -> ValidationResult:
         return ValidationResult()
 
 
@@ -101,7 +129,14 @@ class HapiValidator(BundleValidator):
     """Validates bundles locally with the HL7 FHIR validator, without a terminology server."""
 
     def __init__(
-        self, profiles: set[str], java: str, jar: Path, ig: Path, fhir_home: Path, timeout: float = 600
+        self,
+        profiles: set[str],
+        java: str,
+        jar: Path,
+        ig: Path,
+        fhir_home: Path,
+        timeout: float = 600,
+        reporter: ValidationReporter = ConsoleReporter(),
     ) -> None:
         if shutil.which(java) is None:
             raise FileNotFoundError(f"Java not found: {java}")
@@ -113,8 +148,9 @@ class HapiValidator(BundleValidator):
         self.ig = ig
         self.fhir_home = fhir_home
         self.timeout = timeout
+        self.reporter = reporter
 
-    def validate(self, bundle: dict[str, Any]) -> ValidationResult:
+    def validate(self, name: str, bundle: dict[str, Any]) -> ValidationResult:
         selected, ignored = select_resources(bundle, self.profiles)
         if ignored:
             logger.info("Ignored %d resources with a profile outside the mapping", ignored)
@@ -144,4 +180,6 @@ class HapiValidator(BundleValidator):
                 raise RuntimeError(
                     f"FHIR validator wrote no result (exit code {completed.returncode}): {completed.stderr}"
                 )
-            return outcome_result(selected, json.loads(outcome_file.read_text(encoding="utf-8")))
+            outcome = json.loads(outcome_file.read_text(encoding="utf-8"))
+        self.reporter.report(name, *link_messages(selected, outcome))
+        return outcome_result(selected, outcome)

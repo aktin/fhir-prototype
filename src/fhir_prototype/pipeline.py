@@ -47,7 +47,7 @@ def _run_bundle(
     mapping: list[dict[Any, Any]],
 ) -> None:
     """Run all steps for one bundle and hand the result to the importer."""
-    bundle = _drop_invalid(name, bundle, validator.validate(bundle))
+    bundle = _drop_invalid(name, bundle, validator.validate(name, bundle))
     index = BundleIndex(bundle)
     frames = parse_dates(bundle_to_frames(index))
     result = build_facts(index, mapping)
