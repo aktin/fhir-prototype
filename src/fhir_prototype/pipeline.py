@@ -9,9 +9,33 @@ from fhir_prototype.facts import build_facts
 from fhir_prototype.frames import bundle_to_frames
 from fhir_prototype.importer import Importer
 from fhir_prototype.mapping import load_mapping
-from fhir_prototype.validation import BundleValidator, NoValidation
+from fhir_prototype.validation import BundleValidator, NoValidation, ValidationResult
 
 logger = logging.getLogger(__name__)
+
+# Every fact references them, so the bundle cannot be imported without them.
+REQUIRED_TYPES = {"Patient", "Encounter"}
+
+
+def _drop_invalid(name: str, bundle: dict[str, Any], validation: ValidationResult) -> dict[str, Any]:
+    """Return a copy of the bundle without its invalid resources, log a warning for each of them.
+
+    Raises InvalidBundleError if the bundle itself, its Patient or its Encounter is invalid.
+    """
+    if validation.bundle_errors:
+        raise InvalidBundleError(f"{name}: {'; '.join(validation.bundle_errors)}")
+    kept = []
+    for entry in bundle.get("entry", []):
+        full_url = entry.get("fullUrl")
+        if full_url not in validation.invalid:
+            kept.append(entry)
+            continue
+        errors = "; ".join(validation.invalid[full_url])
+        resource_type = entry.get("resource", {}).get("resourceType")
+        if resource_type in REQUIRED_TYPES:
+            raise InvalidBundleError(f"{name}: invalid {resource_type} {full_url}: {errors}")
+        logger.warning("Dropping %s from %s: %s", full_url, name, errors)
+    return {**bundle, "entry": kept}
 
 
 def _run_bundle(
@@ -22,9 +46,7 @@ def _run_bundle(
     mapping: list[dict[Any, Any]],
 ) -> None:
     """Run all steps for one bundle and hand the result to the importer."""
-    validation = validator.validate(bundle)
-    if validation.invalid or validation.bundle_errors:
-        raise InvalidBundleError(f"{name} failed validation")
+    bundle = _drop_invalid(name, bundle, validator.validate(bundle))
     index = BundleIndex(bundle)
     frames = parse_dates(bundle_to_frames(index))
     result = build_facts(index, mapping)
