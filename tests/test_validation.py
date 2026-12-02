@@ -94,20 +94,22 @@ def _outcome(*issues):
 
 
 def test_outcome_without_issues_has_no_errors():
-    assert outcome_result(make_bundle(PATIENT), {"resourceType": "OperationOutcome"}) == ValidationResult()
+    assert (
+        outcome_result(*link_messages(make_bundle(PATIENT), {"resourceType": "OperationOutcome"})) == ValidationResult()
+    )
 
 
 def test_outcome_with_only_warnings_and_information_has_no_errors():
     outcome = _outcome(_issue("warning", "unknown code"), _issue("information", "no terminology server"))
 
-    assert outcome_result(make_bundle(PATIENT), outcome) == ValidationResult()
+    assert outcome_result(*link_messages(make_bundle(PATIENT), outcome)) == ValidationResult()
 
 
 def test_outcome_result_writes_nothing(caplog):
     caplog.set_level(logging.DEBUG)
     outcome = _outcome(_issue("error", "slice not found"), _issue("warning", "unknown code"))
 
-    outcome_result(make_bundle(PATIENT), outcome)
+    outcome_result(*link_messages(make_bundle(PATIENT), outcome))
 
     assert caplog.records == []
 
@@ -120,7 +122,7 @@ def test_outcome_error_marks_its_resource_as_invalid(severity):
         _issue(severity, "slice not found", "Bundle.entry[1].resource"),
     )
 
-    assert outcome_result(bundle, outcome) == ValidationResult(
+    assert outcome_result(*link_messages(bundle, outcome)) == ValidationResult(
         invalid={bundle["entry"][1]["fullUrl"]: ["Bundle.entry[1].resource: slice not found"]}
     )
 
@@ -128,7 +130,9 @@ def test_outcome_error_marks_its_resource_as_invalid(severity):
 def test_outcome_error_without_entry_is_a_bundle_error():
     outcome = _outcome({"severity": "error", "code": "processing", "details": {"text": "no profile"}})
 
-    assert outcome_result(make_bundle(PATIENT), outcome) == ValidationResult(bundle_errors=["no profile"])
+    assert outcome_result(*link_messages(make_bundle(PATIENT), outcome)) == ValidationResult(
+        bundle_errors=["no profile"]
+    )
 
 
 def test_no_validation_finds_no_errors():
