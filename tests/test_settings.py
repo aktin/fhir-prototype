@@ -82,5 +82,21 @@ def test_load_settings_names_an_empty_key(tmp_path, key):
         load_settings(path)
 
 
+def test_load_settings_takes_the_last_value_of_a_repeated_key(tmp_path):
+    # As java.util.Properties, which the DWH uses for aktin.properties.
+    settings = load_settings(_write(tmp_path, COMPLETE + "username=other\n"))
+
+    assert settings.username == "other"
+
+
+def test_load_settings_names_the_line_without_equal_sign(tmp_path):
+    # Without the check, "pseudonym.salt" alone would silently give an empty salt.
+    path = _write(tmp_path, _replace("pseudonym.salt", "pseudonym.salt"))
+
+    with pytest.raises(ValueError, match=re.escape("line 4 has no '='")):
+        load_settings(path)
+
+
 def test_env_example_contains_all_keys():
-    assert load_settings(ROOT / ".env.example")
+    # Raises if a key is missing or a required one is empty.
+    load_settings(ROOT / ".env.example")
