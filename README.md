@@ -1,5 +1,9 @@
 # fhir-prototype
 
+[![Verify](https://github.com/aktin/fhir-prototype/actions/workflows/verify.yml/badge.svg)](https://github.com/aktin/fhir-prototype/actions/workflows/verify.yml)
+[![CodeQL](https://github.com/aktin/fhir-prototype/actions/workflows/scan-codeql.yml/badge.svg)](https://github.com/aktin/fhir-prototype/actions/workflows/scan-codeql.yml)
+[![License](https://img.shields.io/badge/license-Apache--2.0-blue.svg)](./LICENSE)
+
 Python prototype for importing FHIR bundles into the AKTIN i2b2 data warehouse.
 The goal is a working end-to-end pipeline first. Once it is stable, the logic
 will be ported to `aktin/dwh-import`.
@@ -12,14 +16,33 @@ will be ported to `aktin/dwh-import`.
    provisional or still open
 4. Import the facts into i2b2
 
-## Setup
+## Stack
 
-Requires [uv](https://docs.astral.sh/uv/).
+uv-managed Python package (src layout), ruff for linting and formatting, mypy, pytest with coverage, lefthook with shared hooks from aktin-github-scripts, and a hardened GitHub Actions pipeline (CI, CodeQL, dependency review).
 
-```bash
-uv sync
-uv run pytest
+## Getting started
+
+Prerequisites: [uv](https://docs.astral.sh/uv/) on PATH (it installs the interpreter pinned in `.python-version`). The shared git hooks need `python3`, `gitleaks`, `actionlint`, `hadolint` and `shellcheck` on PATH. A missing tool fails the commit. actionlint, hadolint and shellcheck are only called when a workflow file, Dockerfile or shell script is staged.
+
+```sh
+uv sync                  # deps + venv
+uv run pytest            # unit tests with coverage
+uv run mypy              # type check
+uv run ruff check .      # lint
+uv run ruff format .     # format
+uv build                 # sdist + wheel
+uv run lefthook install  # git hooks (one-time)
 ```
+
+The coverage report lands in `htmlcov/index.html`.
+
+Commits must follow [Conventional Commits](https://www.conventionalcommits.org), enforced by the commit-msg hook:
+
+```
+<type>(<optional scope>): <subject>
+```
+
+Allowed types are `build chore ci docs feat fix perf refactor revert style test`, the subject starts lowercase and has no trailing period, every line of the message stays at most 100 characters.
 
 ## Run
 
@@ -188,3 +211,38 @@ observations based on the MII ICU module and ISiK profiles.
 | `observation_nrs.json`  | NRS observation from `bundle_min.json`, for validation  |
 
 Do not add real patient data to this repository.
+
+## Repository settings
+
+The repository follows the python starter of [aktin-github-scripts](https://github.com/aktin/aktin-github-scripts) and uses the settings profile `prototype.json`. To apply it again, run from the root of aktin-github-scripts:
+
+```sh
+repo-settings/apply.sh aktin/fhir-prototype repo-settings/prototype.json
+```
+
+GitHub asks the code owners in `.github/CODEOWNERS` for a review of every pull request into `main`. The merge does not wait for it.
+
+## How the infra works
+
+| Component | What it does |
+| --- | --- |
+| uv | Package and environment manager, single lockfile |
+| ruff | Owns linting and formatting |
+| mypy | Type checks `src` |
+| pytest + coverage | Unit tests with a coverage report |
+| Pinned Python | Interpreter version fixed in `.python-version`, floor in `requires-python` |
+| lefthook | All hooks come from [aktin-github-scripts](https://github.com/aktin/aktin-github-scripts#git-hooks), see `lefthook.yml`. pre-commit formats and lints staged Python files, scans for secrets with gitleaks, lints staged workflows, Dockerfiles and shell scripts and rejects data files and large files, commit-msg enforces Conventional Commits and rejects oversized commits, pre-push runs `uv run mypy`, `uv run pytest` and `uv build` |
+| GitHub workflows and rules | Checks on pull requests, CodeQL, dependency review, Dependabot and the ruleset on `main`. Details in [.github/workflows/README.md](.github/workflows/README.md) |
+
+## Project structure
+
+```
+src/fhir_prototype/  the package
+tests/               pytest suite
+validation/          validator cache and profiles, see Offline validation
+.github/workflows/   verify, CodeQL, dependency review, described in the README there
+```
+
+## License
+
+Apache-2.0. See [LICENSE](./LICENSE) and [NOTICE](./NOTICE).
