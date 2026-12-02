@@ -146,14 +146,17 @@ run('delivery.zip', CsvImporter('output'), validator)
 
 - Only the Patient, the Encounter and the resources whose `meta.profile` is in the mapping are validated. Other
   resources are left out and logged as ignored. Patient and Encounter are validated against FHIR R4 core.
-- A bundle is invalid if the validator reports at least one issue with severity `fatal` or `error`. Errors and
-  warnings are logged, information messages are not. Codes that cannot be checked without a terminology server, for
-  example SNOMED CT, only give warnings or information messages.
+- A resource is invalid if the validator reports at least one issue with severity `fatal` or `error` for it. Invalid
+  resources are dropped from the bundle with one warning each, the rest of the bundle is imported. Warnings are logged,
+  information messages are not. Codes that cannot be checked without a terminology server, for example SNOMED CT, only
+  give warnings or information messages.
+- The whole bundle is skipped with a warning if the Patient or the Encounter is invalid, or if there is an error that
+  belongs to no resource.
 - The constructor raises `FileNotFoundError` if Java or the jar cannot be found.
 - One bundle takes about 15 to 20 seconds, most of it for starting Java and loading the packages.
 
-Expected result: all three bundles in `tests/fixtures/` are invalid against `2027.0.0-ballot.3`, so the command above
-skips them and ends with `InvalidBundleError: ... no bundle could be processed`. The integration test
+Expected result: many Observations in `tests/fixtures/` are invalid against `2027.0.0-ballot.3` and are dropped. For
+`bundle_min.json` 36 of 60 Observations are dropped and 21 of 51 facts are left. The integration test
 in `tests/test_validation.py` runs the validator on `bundle_min.json` and is skipped if Java, the jar, the package
 cache or the profile folder is missing.
 
