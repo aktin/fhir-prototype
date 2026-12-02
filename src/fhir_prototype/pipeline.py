@@ -24,18 +24,19 @@ def _drop_invalid(name: str, bundle: dict[str, Any], validation: ValidationResul
     """
     if validation.bundle_errors:
         raise InvalidBundleError(f"{name}: {'; '.join(validation.bundle_errors)}")
-    kept = []
-    for entry in bundle.get("entry", []):
-        full_url = entry.get("fullUrl")
-        if full_url not in validation.invalid:
-            kept.append(entry)
-            continue
-        errors = "; ".join(validation.invalid[full_url])
+    entries = bundle.get("entry", [])
+    invalid = [entry for entry in entries if entry.get("fullUrl") in validation.invalid]
+    # Check all invalid resources first, so that no drop is logged for a bundle that is skipped.
+    for entry in invalid:
         resource_type = entry.get("resource", {}).get("resourceType")
         if resource_type in REQUIRED_TYPES:
-            raise InvalidBundleError(f"{name}: invalid {resource_type} {full_url}: {errors}")
-        logger.warning("Dropping %s from %s: %s", full_url, name, errors)
-    return {**bundle, "entry": kept}
+            errors = "; ".join(validation.invalid[entry["fullUrl"]])
+            raise InvalidBundleError(f"{name}: invalid {resource_type} {entry['fullUrl']}: {errors}")
+    for entry in invalid:
+        logger.warning(
+            "Dropping %s from %s: %s", entry["fullUrl"], name, "; ".join(validation.invalid[entry["fullUrl"]])
+        )
+    return {**bundle, "entry": [entry for entry in entries if entry.get("fullUrl") not in validation.invalid]}
 
 
 def _run_bundle(
