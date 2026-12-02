@@ -25,13 +25,13 @@ class RecordingValidator(BundleValidator):
     def __init__(self):
         self.seen = []
 
-    def validate(self, bundle):
-        self.seen.append(bundle)
+    def validate(self, name, bundle):
+        self.seen.append(name)
         return ValidationResult()
 
 
 class RejectAll(BundleValidator):
-    def validate(self, bundle):
+    def validate(self, name, bundle):
         return ValidationResult(bundle_errors=["rejected"])
 
 
@@ -41,7 +41,7 @@ class FixedValidator(BundleValidator):
     def __init__(self, result):
         self.result = result
 
-    def validate(self, bundle):
+    def validate(self, name, bundle):
         return self.result
 
 
@@ -98,7 +98,7 @@ def test_run_calls_validator_for_every_bundle(tmp_path):
 
     run(_fixture_zip(tmp_path), RecordingImporter(), validator=validator)
 
-    assert len(validator.seen) == 3
+    assert validator.seen == sorted(FIXTURE_NAMES)
 
 
 def test_run_fails_when_no_bundle_could_be_processed(tmp_path, caplog):
