@@ -9,7 +9,7 @@ from fhir_prototype.settings import Settings
 # JDBC URL of the DWH, for example jdbc:postgresql://localhost:5432/i2b2?searchPath=i2b2crcdata.
 # Port and searchPath are optional, other URL parameters are not supported.
 JDBC_URL = re.compile(
-    r"jdbc:postgresql://(?P<host>[^:/?]+)(?::(?P<port>\d+))?/(?P<database>[^/?]+)(?:\?searchPath=(?P<schema>[^&]+))?"
+    r"jdbc:postgresql://(?P<host>[^:/?]+)(?::(?P<port>\d+))?/(?P<database>[^/?]+)(?:\?searchPath=(?P<schema>[\w$]+))?"
 )
 
 # Port of the JDBC driver when the URL has none.
