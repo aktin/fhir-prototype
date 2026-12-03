@@ -217,6 +217,41 @@ observations based on the MII ICU module and ISiK profiles.
 
 Do not add real patient data to this repository.
 
+## Test database
+
+For the import into i2b2 we develop and test against the database of the
+[AKTIN DWH Docker](https://github.com/aktin/docker-aktin-dwh). Its
+`compose.yml` does not publish the Postgres port, so `dev/compose.override.yml`
+publishes port 5432 on `127.0.0.1` only. Port 5432 on the host must be free.
+
+Start the database, from `src/build` of a docker-aktin-dwh checkout
+(`FHIR_PROTOTYPE` is the path to this repository):
+
+```sh
+docker compose -f compose.yml -f "$FHIR_PROTOTYPE/dev/compose.override.yml" up -d database
+docker compose ps database   # wait until it is healthy, about 1-2 minutes on the first start
+```
+
+The importer only needs the database, WildFly and httpd are not started.
+
+Connect as the DWH importer does: database `i2b2`, schema `i2b2crcdata`, user
+`i2b2crcdata`. The password is set in `src/build/database/sql/i2b2_init.sql`
+of docker-aktin-dwh. Put it only into your local `.env` (see `.env.example`),
+never into the repository.
+
+```sh
+psql -h 127.0.0.1 -U i2b2crcdata -d i2b2
+```
+
+Reset the database to a clean state. `down -v` removes all volumes of the
+DWH, the database is created again on the next start:
+
+```sh
+docker compose -f compose.yml -f "$FHIR_PROTOTYPE/dev/compose.override.yml" down -v
+```
+
+Only use synthetic data or the test data of the DWH, never real patient data.
+
 ## Repository settings
 
 The repository follows the python starter of [aktin-github-scripts](https://github.com/aktin/aktin-github-scripts) and uses the settings profile `prototype.json`. To apply it again, run from the root of aktin-github-scripts:
@@ -245,6 +280,7 @@ GitHub asks the code owners in `.github/CODEOWNERS` for a review of every pull r
 src/fhir_prototype/  the package
 tests/               pytest suite
 validation/          validator cache and profiles, see Offline validation
+dev/                 compose override for the test database
 .github/workflows/   verify, CodeQL, dependency review, described in the README there
 ```
 

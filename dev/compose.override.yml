@@ -1,0 +1,7 @@
+# Publishes the Postgres port of the AKTIN DWH Docker (github.com/aktin/docker-aktin-dwh)
+# on localhost only, so that the prototype can reach the i2b2 database for tests.
+# Use it together with the compose.yml of the DWH, see "Test database" in the README.
+services:
+  database:
+    ports:
+      - "127.0.0.1:5432:5432"
