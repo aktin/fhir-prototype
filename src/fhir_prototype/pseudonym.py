@@ -20,6 +20,9 @@ def anonymize(root: str, extension: str, salt: str, algorithm: str) -> str:
         digest = hashlib.new(name)
     except ValueError as error:
         raise ValueError(f"unknown pseudonym.algorithm {algorithm!r}") from error
+    # SHAKE has no fixed length, digest() would need one. Java's MessageDigest does not offer it either.
+    if digest.digest_size == 0:
+        raise ValueError(f"unsupported pseudonym.algorithm {algorithm!r}, it has no fixed length")
     composite = f"{root}/{extension}"
     if salt:
         composite = salt + composite
