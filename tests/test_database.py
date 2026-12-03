@@ -58,6 +58,8 @@ def test_parse_jdbc_url(url, expected):
         "jdbc:postgresql://localhost:abc/i2b2",
         "jdbc:postgresql://localhost:5432/i2b2?searchPath=",
         "jdbc:postgresql://localhost:5432/i2b2?ssl=true",
+        # The schema goes into the server options, a space would start another -c parameter.
+        "jdbc:postgresql://localhost:5432/i2b2?searchPath=i2b2crcdata -c application_name=x",
     ],
 )
 def test_parse_jdbc_url_rejects_invalid_url(url):
