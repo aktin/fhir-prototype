@@ -1,6 +1,8 @@
 import base64
 import hashlib
 
+from fhir_prototype.settings import Settings
+
 # The P21 script uses sha1 when pseudonym.algorithm is empty.
 DEFAULT_ALGORITHM = "sha1"
 
@@ -23,3 +25,13 @@ def anonymize(root: str, extension: str, salt: str, algorithm: str) -> str:
         composite = salt + composite
     digest.update(composite.encode("utf-8"))
     return base64.urlsafe_b64encode(digest.digest()).decode("ascii")
+
+
+def patient_ide(settings: Settings, patient_id: str) -> str:
+    """Pseudonymize a patient ID, the identifier.value of the Patient, with the patient root of the settings."""
+    return anonymize(settings.patient_root, patient_id, settings.pseudonym_salt, settings.pseudonym_algorithm)
+
+
+def encounter_ide(settings: Settings, encounter_id: str) -> str:
+    """Pseudonymize an encounter ID, the identifier.value of the Encounter, with the encounter root of the settings."""
+    return anonymize(settings.encounter_root, encounter_id, settings.pseudonym_salt, settings.pseudonym_algorithm)
