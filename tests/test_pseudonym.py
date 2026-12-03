@@ -39,9 +39,11 @@ def test_anonymize_uses_sha1_without_algorithm():
     assert anonymize(PATIENT_ROOT, "P-0987665", "", "") == "gsUcWZzFid5y89NtH_sNLWsgj_k="
 
 
-def test_anonymize_names_an_unknown_algorithm():
+# SHAKE is known to hashlib, but has no fixed length, so digest() would need one.
+@pytest.mark.parametrize("algorithm", ["MD-42", "SHAKE-128", "shake_256"])
+def test_anonymize_names_an_unknown_algorithm(algorithm):
     with pytest.raises(ValueError, match="pseudonym.algorithm"):
-        anonymize(PATIENT_ROOT, "P-0987665", "", "MD-42")
+        anonymize(PATIENT_ROOT, "P-0987665", "", algorithm)
 
 
 def test_patient_ide_uses_the_patient_root():
