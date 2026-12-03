@@ -1,9 +1,20 @@
 import pytest
 
-from fhir_prototype.pseudonym import anonymize
+from fhir_prototype.pseudonym import anonymize, encounter_ide, patient_ide
+from fhir_prototype.settings import Settings
 
 PATIENT_ROOT = "1.2.276.0.76.4.8"
 ENCOUNTER_ROOT = "1.2.276.0.76.3.87686"
+
+SETTINGS = Settings(
+    username="i2b2crcdata",
+    password="secret",
+    connection_url="jdbc:postgresql://localhost:5432/i2b2?searchPath=i2b2crcdata",
+    pseudonym_salt="s3cr3t",
+    pseudonym_algorithm="SHA-1",
+    patient_root=PATIENT_ROOT,
+    encounter_root=ENCOUNTER_ROOT,
+)
 
 
 # Expected values were computed once with OneWayAnonymizer of the P21 script
@@ -31,3 +42,15 @@ def test_anonymize_uses_sha1_without_algorithm():
 def test_anonymize_names_an_unknown_algorithm():
     with pytest.raises(ValueError, match="pseudonym.algorithm"):
         anonymize(PATIENT_ROOT, "P-0987665", "", "MD-42")
+
+
+def test_patient_ide_uses_the_patient_root():
+    assert patient_ide(SETTINGS, "P-0987665") == "2XX4CQC81blQNdQGPTyMZ3gqzgE="
+
+
+def test_encounter_ide_uses_the_encounter_root():
+    assert encounter_ide(SETTINGS, "E-76544333") == "7xdaLEm2nBJGkAbOCUAdTepOuls="
+
+
+def test_patient_and_encounter_with_the_same_id_get_different_hashes():
+    assert patient_ide(SETTINGS, "4711") != encounter_ide(SETTINGS, "4711")
