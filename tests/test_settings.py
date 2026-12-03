@@ -74,7 +74,14 @@ def test_load_settings_names_a_missing_key(tmp_path, key):
         load_settings(path)
 
 
-@pytest.mark.parametrize("key", [key for key in KEYS if key != "pseudonym.salt"])
+def test_load_settings_allows_an_empty_algorithm(tmp_path):
+    # The P21 script then uses sha1, see fhir_prototype.pseudonym.
+    settings = load_settings(_write(tmp_path, _replace("pseudonym.algorithm", "pseudonym.algorithm=")))
+
+    assert settings.pseudonym_algorithm == ""
+
+
+@pytest.mark.parametrize("key", [key for key in KEYS if key not in {"pseudonym.salt", "pseudonym.algorithm"}])
 def test_load_settings_names_an_empty_key(tmp_path, key):
     path = _write(tmp_path, _replace(key, f"{key}="))
 

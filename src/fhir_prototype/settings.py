@@ -12,8 +12,8 @@ KEYS = {
     "cda.encounter.root.preset": "encounter_root",
 }
 
-# The DWH also allows an empty salt.
-OPTIONAL = {"pseudonym.salt"}
+# The DWH also allows an empty salt. An empty algorithm means sha1, as in the P21 script.
+OPTIONAL = {"pseudonym.salt", "pseudonym.algorithm"}
 
 
 @dataclass(frozen=True)
