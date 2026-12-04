@@ -2,7 +2,7 @@ import re
 
 import pytest
 
-from fhir_prototype.patient import find_patient_num
+from fhir_prototype.patient import create_patient, find_patient_num
 
 
 @pytest.fixture
@@ -17,6 +17,10 @@ def _insert_mapping(conn, patient_ide, patient_num, patient_ide_source="TEST"):
         "INSERT INTO patient_mapping (patient_ide, patient_ide_source, patient_num, project_id) VALUES (%s, %s, %s, %s)",
         (patient_ide, patient_ide_source, patient_num, "TEST"),
     )
+
+
+def _insert_dimension(conn, patient_num):
+    conn.execute("INSERT INTO patient_dimension (patient_num) VALUES (%s)", (patient_num,))
 
 
 def test_find_patient_num_returns_existing_patient(db):
@@ -43,3 +47,18 @@ def test_find_patient_num_accepts_same_patient_from_several_sources(db):
     _insert_mapping(db, "test-patient-1", 4711, patient_ide_source="SOURCE-A")
     _insert_mapping(db, "test-patient-1", 4711, patient_ide_source="SOURCE-B")
     assert find_patient_num(db, "test-patient-1") == 4711
+
+
+def test_create_patient_inserts_mapping_and_dimension(db):
+    # Above any patient_num in the test DWH, so the next number is known.
+    _insert_dimension(db, 900000)
+    assert create_patient(db, "test-patient-1") == 900001
+    mapping = db.execute(
+        "SELECT patient_ide_source, patient_num, project_id FROM patient_mapping WHERE patient_ide = %s",
+        ("test-patient-1",),
+    ).fetchall()
+    # The same patient_ide_source and project_id as the CDA import of the DWH.
+    assert mapping == [("HIVE", 900001, "AKTIN")]
+    assert db.execute("SELECT patient_num FROM patient_dimension WHERE patient_num = %s", (900001,)).fetchall() == [
+        (900001,)
+    ]
