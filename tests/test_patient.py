@@ -1,3 +1,5 @@
+import re
+
 import pytest
 
 from fhir_prototype.patient import find_patient_num
@@ -29,9 +31,11 @@ def test_find_patient_num_returns_none_for_unknown_patient(db):
 
 def test_find_patient_num_rejects_duplicate_mapping(db):
     # The primary key includes patient_ide_source, so one patient_ide can map to several patients.
-    _insert_mapping(db, "test-patient-1", 4711, patient_ide_source="SOURCE-A")
-    _insert_mapping(db, "test-patient-1", 4712, patient_ide_source="SOURCE-B")
-    with pytest.raises(ValueError, match="more than one patient_num"):
+    # Inserted in reverse order, so the message must sort the numbers.
+    _insert_mapping(db, "test-patient-1", 4712, patient_ide_source="SOURCE-A")
+    _insert_mapping(db, "test-patient-1", 4711, patient_ide_source="SOURCE-B")
+    message = "patient_ide 'test-patient-1' has more than one patient_num in patient_mapping: [4711, 4712]"
+    with pytest.raises(ValueError, match=re.escape(message)):
         find_patient_num(db, "test-patient-1")
 
 
