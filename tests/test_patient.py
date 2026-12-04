@@ -20,3 +20,8 @@ def _insert_mapping(conn, patient_ide, patient_num, patient_ide_source="TEST"):
 def test_find_patient_num_returns_existing_patient(db):
     _insert_mapping(db, "test-patient-1", 4711)
     assert find_patient_num(db, "test-patient-1") == 4711
+
+
+def test_find_patient_num_returns_none_for_unknown_patient(db):
+    _insert_mapping(db, "test-patient-1", 4711)
+    assert find_patient_num(db, "test-patient-2") is None
