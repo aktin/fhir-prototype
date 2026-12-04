@@ -2,6 +2,10 @@ from typing import Any
 
 import psycopg
 
+# The values of the CDA import of the AKTIN DWH in patient_mapping.
+PATIENT_IDE_SOURCE = "HIVE"
+PROJECT_ID = "AKTIN"
+
 
 def find_patient_num(conn: psycopg.Connection[tuple[Any, ...]], patient_ide: str) -> int | None:
     """Return the patient_num of the pseudonymized patient ID from patient_mapping, or None if it is not there.
@@ -18,3 +22,20 @@ def find_patient_num(conn: psycopg.Connection[tuple[Any, ...]], patient_ide: str
         nums = sorted(row[0] for row in rows)
         raise ValueError(f"patient_ide {patient_ide!r} has more than one patient_num in patient_mapping: {nums}")
     return rows[0][0]
+
+
+def create_patient(conn: psycopg.Connection[tuple[Any, ...]], patient_ide: str) -> int:
+    """Create a patient with the pseudonymized patient ID and return its new patient_num.
+
+    The rows in patient_dimension and patient_mapping are created in one transaction, together or not at all.
+    """
+    with conn.transaction():
+        # Maximum plus 1 is only safe while one import runs at a time, as with the CLI.
+        [(patient_num,)] = conn.execute("SELECT COALESCE(MAX(patient_num), 0) + 1 FROM patient_dimension").fetchall()
+        conn.execute("INSERT INTO patient_dimension (patient_num) VALUES (%s)", (patient_num,))
+        conn.execute(
+            "INSERT INTO patient_mapping (patient_ide, patient_ide_source, patient_num, project_id)"
+            " VALUES (%s, %s, %s, %s)",
+            (patient_ide, PATIENT_IDE_SOURCE, patient_num, PROJECT_ID),
+        )
+    return patient_num
