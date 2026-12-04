@@ -1,0 +1,22 @@
+from pathlib import Path
+
+import psycopg
+import pytest
+
+from fhir_prototype.database import connect
+from fhir_prototype.settings import load_settings
+
+# Local settings of the test DWH from the README, ignored by git. Without it the integration tests are skipped.
+ENV = Path(__file__).parents[1] / ".env"
+
+
+@pytest.fixture
+def connection():
+    if not ENV.exists():
+        pytest.skip(f"no {ENV}")
+    try:
+        conn = connect(load_settings(ENV))
+    except psycopg.OperationalError as error:
+        pytest.skip(f"no test database: {error}")
+    with conn:
+        yield conn

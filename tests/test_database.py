@@ -1,14 +1,10 @@
 from dataclasses import replace
-from pathlib import Path
 
 import psycopg
 import pytest
 
 from fhir_prototype.database import DatabaseAddress, connect, parse_jdbc_url
-from fhir_prototype.settings import Settings, load_settings
-
-# Local settings of the test DWH from the README, ignored by git. Without it the integration test is skipped.
-ENV = Path(__file__).parents[1] / ".env"
+from fhir_prototype.settings import Settings
 
 SETTINGS = Settings(
     username="i2b2crcdata",
@@ -99,18 +95,6 @@ def test_connect_rejects_invalid_url(monkeypatch):
     with pytest.raises(ValueError, match="connection-url"):
         connect(replace(SETTINGS, connection_url="postgresql://localhost/i2b2"))
     assert calls == []
-
-
-@pytest.fixture
-def connection():
-    if not ENV.exists():
-        pytest.skip(f"no {ENV}")
-    try:
-        conn = connect(load_settings(ENV))
-    except psycopg.OperationalError as error:
-        pytest.skip(f"no test database: {error}")
-    with conn:
-        yield conn
 
 
 def test_connect_to_test_dwh(connection):
