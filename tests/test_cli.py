@@ -1,6 +1,7 @@
 import json
 from contextlib import contextmanager
 
+import psycopg
 import pytest
 
 from fhir_prototype import cli
@@ -96,7 +97,8 @@ def test_main_rejects_invalid_env(delivery, env, importer, capsys):
 def test_main_fails_if_no_bundle_could_be_imported(tmp_path, env, importer, capsys):
     broken = write_zip(tmp_path / "broken.zip", {"bundle_1.json": "{not json"})
     assert cli.main([str(broken), "--env", str(env)], open_importer=importer.open) == 1
-    assert "no bundle could be processed" in capsys.readouterr().err
+    # load_zip or run names the ZIP file in the message, depending on where the import stops.
+    assert f"error: {broken}" in capsys.readouterr().err
 
 
 def test_main_shows_help(capsys):
@@ -106,3 +108,13 @@ def test_main_shows_help(capsys):
     help_text = capsys.readouterr().out
     assert "ZIP" in help_text
     assert "--env" in help_text
+
+
+def test_main_fails_if_database_cannot_be_reached(delivery, env, capsys):
+    @contextmanager
+    def unreachable(settings):
+        raise psycopg.OperationalError("connection refused")
+        yield
+
+    assert cli.main([str(delivery), "--env", str(env)], open_importer=unreachable) == 1
+    assert "error: cannot connect to the database: connection refused" in capsys.readouterr().err
