@@ -1,8 +1,9 @@
 import re
 
+import psycopg
 import pytest
 
-from fhir_prototype.patient import find_patient_num
+from fhir_prototype.patient import create_patient, find_patient_num
 
 
 @pytest.fixture
@@ -43,3 +44,41 @@ def test_find_patient_num_accepts_same_patient_from_several_sources(db):
     _insert_mapping(db, "test-patient-1", 4711, patient_ide_source="SOURCE-A")
     _insert_mapping(db, "test-patient-1", 4711, patient_ide_source="SOURCE-B")
     assert find_patient_num(db, "test-patient-1") == 4711
+
+
+def test_create_patient_inserts_mapping(db):
+    # Above any patient_num in the test DWH, so the next number is known.
+    _insert_mapping(db, "other-patient", 900000)
+    assert create_patient(db, "test-patient-1") == 900001
+    mapping = db.execute(
+        "SELECT patient_ide_source, patient_num, project_id FROM patient_mapping WHERE patient_ide = %s",
+        ("test-patient-1",),
+    ).fetchall()
+    # patient_ide_source as in the CDA import of the DWH, project_id of the RAPID project.
+    assert mapping == [("HIVE", 900001, "RAPID")]
+
+
+def test_create_patient_does_not_write_patient_dimension(db):
+    # See decisions.md: the patient data goes into observation_fact.
+    patient_num = create_patient(db, "test-patient-1")
+    assert db.execute("SELECT COUNT(*) FROM patient_dimension WHERE patient_num = %s", (patient_num,)).fetchone() == (
+        0,
+    )
+
+
+def test_create_patient_twice_gives_different_patient_num(db):
+    _insert_mapping(db, "other-patient", 900000)
+    assert create_patient(db, "test-patient-1") == 900001
+    assert create_patient(db, "test-patient-2") == 900002
+
+
+def test_find_patient_num_finds_created_patient(db):
+    patient_num = create_patient(db, "test-patient-1")
+    assert find_patient_num(db, "test-patient-1") == patient_num
+
+
+def test_create_patient_rejects_existing_patient(db):
+    # The caller looks the patient up with find_patient_num first; a second row would violate the primary key.
+    create_patient(db, "test-patient-1")
+    with pytest.raises(psycopg.errors.UniqueViolation):
+        create_patient(db, "test-patient-1")
