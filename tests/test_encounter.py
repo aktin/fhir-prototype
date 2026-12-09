@@ -1,6 +1,7 @@
 import re
 
 import pytest
+
 from fhir_prototype.encounter import find_encounter_num
 
 
