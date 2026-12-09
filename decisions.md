@@ -16,6 +16,7 @@ only use `patient_mapping` and `encounter_mapping` and store demographic data as
 - `patient_mapping` links the two IDs of a patient: `patient_ide`, the pseudonymized hospital patient ID
   (`identifier.value` of the Patient, hashed as in `pseudonym.py`), and `patient_num`, the patient number of the DWH.
 - `patient_num` is counted up like `encounter_num`: the next number is the maximum in `patient_mapping` plus 1.
+- `project_id` in `patient_mapping` is `RAPID`, not `AKTIN` as in the CDA import.
 - The demographic data of the Patient resource is stored as facts in `observation_fact`:
   - sex (`Patient.gender`)
   - birth date (`Patient.birthDate`)
@@ -31,4 +32,4 @@ only use `patient_mapping` and `encounter_mapping` and store demographic data as
 - Which concept codes do the sex, birth date and zip code facts use? The P21 script uses `P21:SEX:<code>`,
   `LOINC:80904-6` (birth year) and `AKTIN:ZIPCODE`; `spock-importer` uses `LOINC:21840-4:<code>` (sex) and
   `LOINC:30525-0` (age).
-- Should `patient_ide_source` and `project_id` stay `HIVE` and `AKTIN` as in the CDA import?
+- Should `patient_ide_source` stay `HIVE` as in the CDA import?
