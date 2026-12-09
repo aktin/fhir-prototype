@@ -105,3 +105,12 @@ def test_to_observation_facts_gives_modifier_the_instance_num_of_its_fact():
         _fact(resource_id="obs-2", modifier_cd="altCode", valtype_cd="T", tval_char="LOINC:1234-5", nval_num=None),
     )
     assert list(rows["instance_num"]) == [1, 2, 2]
+
+
+def test_to_observation_facts_counts_instance_num_of_resources_with_same_id_and_other_type():
+    # FHIR ids are unique per resource type only, so an Observation and a Procedure may share one.
+    rows = _rows(
+        _fact(resource_type="Observation", resource_id="x-1", concept_cd="SNOMED:1345050000"),
+        _fact(resource_type="Procedure", resource_id="x-1", concept_cd="SNOMED:40617009"),
+    )
+    assert list(rows["instance_num"]) == [1, 1]
