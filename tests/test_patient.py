@@ -6,13 +6,6 @@ import pytest
 from fhir_prototype.patient import create_patient, find_patient_num
 
 
-@pytest.fixture
-def db(connection):
-    # Test rows are inserted inside this transaction and rolled back afterwards, so the test DWH stays clean.
-    with connection.transaction(force_rollback=True):
-        yield connection
-
-
 def _insert_mapping(conn, patient_ide, patient_num, patient_ide_source="TEST"):
     conn.execute(
         "INSERT INTO patient_mapping (patient_ide, patient_ide_source, patient_num, project_id) VALUES (%s, %s, %s, %s)",
