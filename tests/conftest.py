@@ -20,3 +20,10 @@ def connection():
         pytest.skip(f"no test database: {error}")
     with conn:
         yield conn
+
+
+@pytest.fixture
+def db(connection):
+    # Test rows are inserted inside this transaction and rolled back afterwards, so the test DWH stays clean.
+    with connection.transaction(force_rollback=True):
+        yield connection
