@@ -1,9 +1,21 @@
+import json
+from datetime import datetime
+from pathlib import Path
+
 import pandas as pd
+import psycopg
+import pytest
 
 from fhir_prototype.bundle_index import BundleIndex
-from fhir_prototype.facts import MappingResult
+from fhir_prototype.dates import parse_dates
+from fhir_prototype.encounter import find_encounter_num
+from fhir_prototype.facts import MappingResult, build_facts
 from fhir_prototype.frames import bundle_to_frames
-from fhir_prototype.importer import CsvImporter
+from fhir_prototype.importer import CsvImporter, I2b2Importer
+from fhir_prototype.mapping import load_mapping
+from fhir_prototype.patient import create_patient, find_patient_num
+from fhir_prototype.pseudonym import encounter_ide, patient_ide
+from fhir_prototype.settings import Settings
 from helpers import ENCOUNTER, PATIENT, make_bundle
 
 
@@ -56,3 +68,90 @@ def test_csv_importer_keeps_bundles_apart(tmp_path):
 
     assert len(pd.read_csv(tmp_path / "bundle_1" / "facts.csv")) == 2
     assert len(pd.read_csv(tmp_path / "bundle_2" / "facts.csv")) == 1
+
+
+FIXTURES = Path(__file__).parent / "fixtures"
+# Only the pseudonymization settings are used, the connection comes from the db fixture.
+SETTINGS = Settings(
+    username="",
+    password="",
+    connection_url="",
+    pseudonym_salt="test-salt",
+    pseudonym_algorithm="",
+    patient_root="1.2.276.0.76.4.8",
+    encounter_root="1.2.276.0.76.3.87686",
+)
+# identifier.value of the Patient and the Encounter in bundle_min.json.
+PATIENT_IDE = patient_ide(SETTINGS, "P-0987665")
+ENCOUNTER_IDE = encounter_ide(SETTINGS, "E-76544333")
+
+
+def _bundle_min():
+    """Frames and facts of bundle_min.json as the pipeline builds them: 51 facts, 10 unmapped."""
+    index = BundleIndex(json.loads((FIXTURES / "bundle_min.json").read_text(encoding="utf-8")))
+    return parse_dates(bundle_to_frames(index)), build_facts(index, load_mapping())
+
+
+def _facts(conn, encounter_num):
+    return conn.execute(
+        "SELECT patient_num, concept_cd, provider_id, start_date, modifier_cd, instance_num, valtype_cd, nval_num,"
+        " units_cd, end_date, sourcesystem_cd, import_date FROM observation_fact WHERE encounter_num = %s"
+        " ORDER BY start_date, concept_cd, sourcesystem_cd",
+        (encounter_num,),
+    ).fetchall()
+
+
+def test_i2b2_importer_writes_all_facts_of_bundle(db):
+    frames, result = _bundle_min()
+    I2b2Importer(db, SETTINGS).write("bundle_min.json", frames, result)
+    patient_num = find_patient_num(db, PATIENT_IDE)
+    encounter_num = find_encounter_num(db, ENCOUNTER_IDE)
+    facts = _facts(db, encounter_num)
+    # The 10 unmapped rows are not written.
+    assert len(facts) == 51
+    assert {fact[0] for fact in facts} == {patient_num}
+
+
+def test_i2b2_importer_writes_fact_values(db):
+    frames, result = _bundle_min()
+    I2b2Importer(db, SETTINGS).write("bundle_min.json", frames, result)
+    facts = _facts(db, find_encounter_num(db, ENCOUNTER_IDE))
+    rass = next(fact for fact in facts if fact[10] == "icu-rass-8e8c3cbd8f5b")
+    # 13:30 UTC is 15:30 local summer time. No unit and no end date are NULL, not "NaN".
+    assert rass[1:11] == (
+        "SNOMED:1345050000",
+        "@",
+        datetime(2024, 6, 3, 15, 30),
+        "@",
+        1,
+        "N",
+        -4,
+        None,
+        None,
+        "icu-rass-8e8c3cbd8f5b",
+    )
+    assert rass[11] is not None
+
+
+def test_i2b2_importer_reuses_existing_patient(db):
+    patient_num = create_patient(db, PATIENT_IDE)
+    frames, result = _bundle_min()
+    I2b2Importer(db, SETTINGS).write("bundle_min.json", frames, result)
+    facts = _facts(db, find_encounter_num(db, ENCOUNTER_IDE))
+    assert {fact[0] for fact in facts} == {patient_num}
+    count = db.execute("SELECT COUNT(*) FROM patient_mapping WHERE patient_ide = %s", (PATIENT_IDE,)).fetchone()
+    assert count == (1,)
+
+
+def test_i2b2_importer_writes_nothing_of_bundle_if_a_fact_fails(db):
+    frames, result = _bundle_min()
+    # concept_cd is varchar(50): the last fact fails after the patient, the encounter and 50 facts are written.
+    result.facts.loc[result.facts.index[-1], "concept_cd"] = "X" * 51
+    with pytest.raises(psycopg.errors.StringDataRightTruncation):
+        I2b2Importer(db, SETTINGS).write("bundle_min.json", frames, result)
+    assert find_patient_num(db, PATIENT_IDE) is None
+    assert find_encounter_num(db, ENCOUNTER_IDE) is None
+    count = db.execute(
+        "SELECT COUNT(*) FROM observation_fact WHERE sourcesystem_cd = %s", ("icu-rass-8e8c3cbd8f5b",)
+    ).fetchone()
+    assert count == (0,)
