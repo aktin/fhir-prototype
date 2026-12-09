@@ -38,11 +38,13 @@ def _local(dates: pd.Series) -> pd.Series:
 def _instance_nums(rows: pd.DataFrame) -> pd.Series:
     """Count the facts with the same key, like ObservationFactInstanceCounter of the P21 script.
 
-    A modifier row gets the instance_num of the fact of its resource, i2b2 links them by it.
+    A modifier row gets the instance_num of the fact of its resource, i2b2 links them by it. A FHIR id is unique
+    per resource type only, so the resource is found by its reference type/id.
     """
-    facts = rows[rows["modifier_cd"] == "@"]
-    nums = facts.groupby(INSTANCE_KEY, dropna=False).cumcount() + 1
-    return rows["resource_id"].map(pd.Series(nums.to_numpy(), index=facts["resource_id"]))
+    references = rows["resource_type"] + "/" + rows["resource_id"]
+    is_fact = rows["modifier_cd"] == "@"
+    nums = rows[is_fact].groupby(INSTANCE_KEY, dropna=False).cumcount() + 1
+    return references.map(pd.Series(nums.to_numpy(), index=references[is_fact]))
 
 
 def to_observation_facts(
