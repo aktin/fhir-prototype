@@ -2,9 +2,9 @@ from typing import Any
 
 import psycopg
 
-# The values of the CDA import of the AKTIN DWH in patient_mapping.
+# patient_ide_source as in the CDA import of the AKTIN DWH, project_id of the RAPID project (see decisions.md).
 PATIENT_IDE_SOURCE = "HIVE"
-PROJECT_ID = "AKTIN"
+PROJECT_ID = "RAPID"
 
 
 def find_patient_num(conn: psycopg.Connection[tuple[Any, ...]], patient_ide: str) -> int | None:
