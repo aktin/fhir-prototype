@@ -2,6 +2,38 @@
 
 Decisions of the team that the code does not explain by itself. Newest first.
 
+## 2026-12-09: Fixed values and dates of the facts in observation_fact (#20)
+
+**Context**
+
+`I2b2Importer` writes the facts of a bundle to `observation_fact`. Some required columns have no value in the
+FHIR data, and the date columns are `timestamp without time zone`, while the facts are in UTC.
+
+**Decision**
+
+- `provider_id` is `@` for all facts of the import, for now. It is kept in one constant, `PROVIDER_ID`.
+- `sourcesystem_cd` is the `id` of the FHIR resource the fact comes from. This is temporary.
+- All dates (`start_date`, `end_date`, `import_date`, `update_date`, `download_date`) are stored as local time
+  `Europe/Berlin` without time zone.
+- A fact without `start_date` gets the start of its encounter, as in the P21 script.
+- Facts with the same patient, encounter, concept and start get `instance_num` 1, 2, ..., as
+  `ObservationFactInstanceCounter` in the P21 script. A modifier row gets the `instance_num` of its fact.
+- The new encounter is written to `encounter_mapping` only (#19), with `encounter_ide_source` `HIVE` as in the CDA
+  import and the `patient_ide_source` and `project_id` of the patient.
+
+**Consequences**
+
+- The CDA import also writes `@` (test fixture of docker-aktin-dwh), so `provider_id` alone does not tell the
+  facts of this import from others. #21 can find them by `encounter_num`, because the import creates its own
+  encounters.
+- A fact whose encounter has no start either fails, and the whole bundle is rolled back.
+
+**Open questions**
+
+- Which value should `provider_id` have in the end?
+- Is local time right for the DWH, and does the CDA import store local time too?
+- Should `encounter_ide_source` stay `HIVE`?
+
 ## 2026-12-09: Patient data goes into facts, not into the dimension tables (#17)
 
 **Context**
