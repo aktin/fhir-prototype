@@ -1,4 +1,5 @@
 import re
+from datetime import date, datetime
 
 import psycopg
 import pytest
@@ -83,3 +84,21 @@ def test_create_patient_creates_nothing_if_mapping_fails(db):
     with pytest.raises(psycopg.errors.UniqueViolation):
         create_patient(db, "test-patient-1")
     assert db.execute("SELECT MAX(patient_num) FROM patient_dimension").fetchone() == (900001,)
+
+
+def test_create_patient_stores_birth_date_and_sex(db):
+    patient_num = create_patient(db, "test-patient-1", gender="female", birth_date=date(2001, 7, 2))
+    assert db.execute(
+        "SELECT birth_date, sex_cd FROM patient_dimension WHERE patient_num = %s", (patient_num,)
+    ).fetchall() == [(datetime(2001, 7, 2), "F")]
+
+
+@pytest.mark.parametrize(
+    ("gender", "sex_cd"),
+    [("male", "M"), ("female", "F"), ("other", "X"), ("unknown", None), (None, None)],
+)
+def test_create_patient_maps_fhir_gender_to_sex_cd(db, gender, sex_cd):
+    patient_num = create_patient(db, "test-patient-1", gender=gender)
+    assert db.execute("SELECT sex_cd FROM patient_dimension WHERE patient_num = %s", (patient_num,)).fetchone() == (
+        sex_cd,
+    )
