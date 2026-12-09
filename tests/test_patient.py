@@ -1,5 +1,6 @@
 import re
 
+import psycopg
 import pytest
 
 from fhir_prototype.patient import create_patient, find_patient_num
@@ -62,3 +63,23 @@ def test_create_patient_inserts_mapping_and_dimension(db):
     assert db.execute("SELECT patient_num FROM patient_dimension WHERE patient_num = %s", (900001,)).fetchall() == [
         (900001,)
     ]
+
+
+def test_create_patient_twice_gives_different_patient_num(db):
+    _insert_dimension(db, 900000)
+    assert create_patient(db, "test-patient-1") == 900001
+    assert create_patient(db, "test-patient-2") == 900002
+
+
+def test_find_patient_num_finds_created_patient(db):
+    patient_num = create_patient(db, "test-patient-1")
+    assert find_patient_num(db, "test-patient-1") == patient_num
+
+
+def test_create_patient_creates_nothing_if_mapping_fails(db):
+    _insert_dimension(db, 900000)
+    create_patient(db, "test-patient-1")
+    # The second patient_mapping row violates the primary key, so its patient_dimension row must be rolled back too.
+    with pytest.raises(psycopg.errors.UniqueViolation):
+        create_patient(db, "test-patient-1")
+    assert db.execute("SELECT MAX(patient_num) FROM patient_dimension").fetchone() == (900001,)
