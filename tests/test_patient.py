@@ -54,8 +54,8 @@ def test_create_patient_inserts_mapping(db):
         "SELECT patient_ide_source, patient_num, project_id FROM patient_mapping WHERE patient_ide = %s",
         ("test-patient-1",),
     ).fetchall()
-    # The same patient_ide_source and project_id as the CDA import of the DWH.
-    assert mapping == [("HIVE", 900001, "AKTIN")]
+    # patient_ide_source as in the CDA import of the DWH, project_id of the RAPID project.
+    assert mapping == [("HIVE", 900001, "RAPID")]
 
 
 def test_create_patient_does_not_write_patient_dimension(db):
