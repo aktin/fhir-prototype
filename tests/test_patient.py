@@ -102,3 +102,10 @@ def test_create_patient_maps_fhir_gender_to_sex_cd(db, gender, sex_cd):
     assert db.execute("SELECT sex_cd FROM patient_dimension WHERE patient_num = %s", (patient_num,)).fetchone() == (
         sex_cd,
     )
+
+
+@pytest.mark.parametrize("gender", ["Male", "divers"])
+def test_create_patient_rejects_unknown_gender(db, gender):
+    with pytest.raises(ValueError, match=re.escape(f"unknown FHIR gender {gender!r}")):
+        create_patient(db, "test-patient-1", gender=gender)
+    assert find_patient_num(db, "test-patient-1") is None
