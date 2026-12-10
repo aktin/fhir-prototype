@@ -262,7 +262,15 @@ def test_csv_importer_has_no_summary(tmp_path):
     assert CsvImporter(tmp_path).summary() == {}
 
 
-def test_i2b2_importer_summary_shows_new_patients_and_written_facts(db):
+def test_i2b2_importer_summary_shows_patients_encounters_and_facts(db):
     importer = I2b2Importer(db, SETTINGS)
     importer.write("bundle_min.json", *_bundle_min())
-    assert importer.summary() == {"New patients": 1, "Facts written": 51}
+    importer.write("bundle_max_2.json", *_bundle_max_2())
+    importer.write("bundle_max_2.json", *_bundle_max_2())
+    # In the order of the summary: the facts of the reimport replace the old ones, but count as written again.
+    assert list(importer.summary().items()) == [
+        ("New patients", 2),
+        ("New encounters", 2),
+        ("Updated encounters", 1),
+        ("Facts written", 453),
+    ]
