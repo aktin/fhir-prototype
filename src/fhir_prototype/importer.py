@@ -110,4 +110,9 @@ class I2b2Importer(Importer):
         self.updated_encounters += updated_encounters
 
     def summary(self) -> dict[str, int]:
-        return {"New patients": self.new_patients, "Facts written": self.facts_written}
+        return {
+            "New patients": self.new_patients,
+            "New encounters": self.new_encounters,
+            "Updated encounters": self.updated_encounters,
+            "Facts written": self.facts_written,
+        }
