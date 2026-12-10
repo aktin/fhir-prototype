@@ -155,3 +155,26 @@ def test_i2b2_importer_writes_nothing_of_bundle_if_a_fact_fails(db):
         "SELECT COUNT(*) FROM observation_fact WHERE sourcesystem_cd = %s", ("icu-rass-8e8c3cbd8f5b",)
     ).fetchone()
     assert count == (0,)
+
+
+def test_i2b2_importer_counts_new_patients_and_written_facts(db):
+    importer = I2b2Importer(db, SETTINGS)
+    importer.write("bundle_min.json", *_bundle_min())
+    assert (importer.new_patients, importer.facts_written) == (1, 51)
+
+
+def test_i2b2_importer_does_not_count_existing_patient(db):
+    create_patient(db, PATIENT_IDE)
+    importer = I2b2Importer(db, SETTINGS)
+    importer.write("bundle_min.json", *_bundle_min())
+    assert (importer.new_patients, importer.facts_written) == (0, 51)
+
+
+def test_i2b2_importer_counts_nothing_of_failed_bundle(db):
+    frames, result = _bundle_min()
+    result.facts.loc[result.facts.index[-1], "concept_cd"] = "X" * 51
+    importer = I2b2Importer(db, SETTINGS)
+    with pytest.raises(psycopg.errors.StringDataRightTruncation):
+        importer.write("bundle_min.json", frames, result)
+    # The transaction is rolled back, so the patient and the facts of the bundle do not exist.
+    assert (importer.new_patients, importer.facts_written) == (0, 0)
