@@ -213,7 +213,9 @@ def test_run_returns_stats_of_imported_bundles(tmp_path):
     stats = run(_fixture_zip(tmp_path), RecordingImporter())
 
     # Unmapped rows: 10 in bundle_min.json, 40 in each bundle_max_*.json.
-    assert stats == ImportStats(bundles_imported=3, bundles_skipped=0, resources_dropped=0, unmapped_rows=90)
+    assert stats == ImportStats(
+        bundles_in_zip=3, bundles_imported=3, bundles_skipped=0, resources_dropped=0, unmapped_rows=90
+    )
 
 
 def test_run_counts_skipped_bundles(tmp_path):
@@ -222,7 +224,9 @@ def test_run_counts_skipped_bundles(tmp_path):
     stats = run(zip_path, RecordingImporter(), validator=RejectNamed("bundle_max_1.json"))
 
     # The skipped bundle adds no unmapped rows.
-    assert stats == ImportStats(bundles_imported=1, bundles_skipped=1, resources_dropped=0, unmapped_rows=10)
+    assert stats == ImportStats(
+        bundles_in_zip=2, bundles_imported=1, bundles_skipped=1, resources_dropped=0, unmapped_rows=10
+    )
 
 
 def test_run_counts_dropped_resources(tmp_path):
@@ -230,4 +234,20 @@ def test_run_counts_dropped_resources(tmp_path):
 
     stats = run(_zip(tmp_path, "bundle_min.json"), RecordingImporter(), validator=validator)
 
-    assert stats == ImportStats(bundles_imported=1, bundles_skipped=0, resources_dropped=1, unmapped_rows=10)
+    assert stats == ImportStats(
+        bundles_in_zip=1, bundles_imported=1, bundles_skipped=0, resources_dropped=1, unmapped_rows=10
+    )
+
+
+def test_run_counts_broken_json_as_skipped_bundle(tmp_path):
+    bundle_min = (FIXTURES / "bundle_min.json").read_text(encoding="utf-8")
+    zip_path = write_zip(
+        tmp_path / "delivery.zip", {"broken.json": '{"resourceType": "Bundle", ', "bundle_min.json": bundle_min}
+    )
+
+    stats = run(zip_path, RecordingImporter())
+
+    # load_zip skips the broken entry before run sees it, it still counts as a bundle of the ZIP.
+    assert stats == ImportStats(
+        bundles_in_zip=2, bundles_imported=1, bundles_skipped=1, resources_dropped=0, unmapped_rows=10
+    )
