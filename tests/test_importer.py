@@ -223,6 +223,8 @@ def test_i2b2_importer_keeps_old_facts_if_reimport_fails(db):
     with pytest.raises(psycopg.errors.StringDataRightTruncation):
         importer.write("bundle_max_2.json", frames, MappingResult(facts=broken, unmapped=result.unmapped))
     assert _facts(db, encounter_num) == before
+    # The failed reimport is rolled back, so it does not count as an update.
+    assert (importer.new_encounters, importer.updated_encounters) == (1, 0)
 
 
 def test_i2b2_importer_counts_new_and_updated_encounters(db):
