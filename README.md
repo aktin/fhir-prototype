@@ -85,6 +85,8 @@ uv run fhir-import delivery.zip --env other.env    # uses another settings file
 uv run fhir-import --help
 ```
 
+At the end, the command prints a summary to stdout: bundles in the ZIP, imported and
+skipped bundles, removed invalid resources, unmapped rows, new patients and written facts.
 Warnings about skipped bundles are printed to the terminal. The exit code is 0
 on success, 2 if the ZIP file or the `.env` file is missing or invalid, and 1 if
 no bundle could be imported or a database error occurs.
