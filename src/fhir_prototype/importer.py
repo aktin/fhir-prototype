@@ -8,7 +8,7 @@ import psycopg
 from fhir_prototype.encounter import create_encounter, find_encounter_num
 from fhir_prototype.facts import MappingResult
 from fhir_prototype.frames import BundleFrames
-from fhir_prototype.observation_fact import OBSERVATION_FACT_COLUMNS, to_observation_facts
+from fhir_prototype.observation_fact import OBSERVATION_FACT_COLUMNS, SOURCESYSTEM_CD, to_observation_facts
 from fhir_prototype.patient import create_patient, find_patient_num
 from fhir_prototype.pseudonym import encounter_ide, patient_ide
 from fhir_prototype.settings import Settings
@@ -18,6 +18,8 @@ INSERT_FACT = (
     f"INSERT INTO observation_fact ({', '.join(OBSERVATION_FACT_COLUMNS)})"
     f" VALUES ({', '.join(['%s'] * len(OBSERVATION_FACT_COLUMNS))})"
 )
+# Only the facts of this import: facts of other sources for the same encounter stay.
+DELETE_FACTS = "DELETE FROM observation_fact WHERE encounter_num = %s AND sourcesystem_cd = %s"
 
 
 class Importer(ABC):
@@ -43,16 +45,22 @@ class CsvImporter(Importer):
 
 
 class I2b2Importer(Importer):
-    """Writes the facts of each bundle to observation_fact of the AKTIN DWH, one transaction per bundle."""
+    """Writes the facts of each bundle to observation_fact of the AKTIN DWH, one transaction per bundle.
+
+    new_encounters and updated_encounters count the encounters that were created or imported before.
+    """
 
     def __init__(self, conn: psycopg.Connection[tuple[Any, ...]], settings: Settings) -> None:
         self._conn = conn
         self._settings = settings
+        self.new_encounters = 0
+        self.updated_encounters = 0
 
     def write(self, name: str, frames: BundleFrames, result: MappingResult) -> None:
         """Find or create the patients and encounters of the bundle, then insert its facts. Unmapped rows are left out.
 
-        If anything fails, nothing of the bundle is stored.
+        The facts of this import for an encounter that was imported before are replaced. If anything fails, nothing
+        of the bundle is stored and the old facts stay.
         """
         patients = frames.patients
         encounters = frames.encounters
@@ -74,6 +82,10 @@ class I2b2Importer(Importer):
                 encounter_num = find_encounter_num(self._conn, ide)
                 if encounter_num is None:
                     encounter_num = create_encounter(self._conn, ide, patient_ides[patient_id])
+                    self.new_encounters += 1
+                else:
+                    self._conn.execute(DELETE_FACTS, (encounter_num, SOURCESYSTEM_CD))
+                    self.updated_encounters += 1
                 encounter_nums[encounter_id] = encounter_num
             rows = to_observation_facts(result.facts, encounters, patient_nums, encounter_nums, datetime.now(UTC))
             # psycopg would write NaN into numeric and cannot write NaT: both become NULL.
