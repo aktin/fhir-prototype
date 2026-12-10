@@ -117,4 +117,16 @@ def test_main_fails_if_database_cannot_be_reached(delivery, env, capsys):
         yield
 
     assert cli.main([str(delivery), "--env", str(env)], open_importer=unreachable) == 1
-    assert "error: cannot connect to the database: connection refused" in capsys.readouterr().err
+    assert "error: database error: connection refused" in capsys.readouterr().err
+
+
+def test_main_fails_if_connection_is_lost_during_import(delivery, env, importer, capsys):
+    def lose_connection(name, frames, result):
+        raise psycopg.OperationalError("the connection is lost")
+
+    importer.write = lose_connection
+    assert cli.main([str(delivery), "--env", str(env)], open_importer=importer.open) == 1
+    err = capsys.readouterr().err
+    assert "error: database error: the connection is lost" in err
+    # The connection was opened, so the message must not claim otherwise.
+    assert "cannot connect" not in err
