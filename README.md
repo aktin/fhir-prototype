@@ -181,7 +181,7 @@ from fhir_prototype.pipeline import run
 from fhir_prototype.validation import HapiValidator
 
 validator = HapiValidator(
-    profiles={entry['profile'] for entry in load_mapping()},
+    profiles=set(load_mapping()),
     java='java',
     jar=Path('validation/validator_cli.jar'),
     ig=Path('validation/profiles'),
@@ -211,19 +211,65 @@ cache or the profile folder is missing.
 
 ## Mapping
 
-`src/fhir_prototype/icu_mapping.json` assigns an i2b2 `concept_cd` to each FHIR
-profile (plus the device category for ventilation parameters). The file is a
-JSON list of objects. The code only applies this file, so a mapping decision is
-a change in the JSON file and not in the code. The `status` field shows how
-settled an entry is:
+`src/fhir_prototype/icu_mapping.json` is the single source of truth for step 3.
+Only resources whose profile is described there become facts. The code knows
+no profiles, so supporting a new profile means adding an entry to this file,
+not changing Python.
 
-| Status          | Meaning                              |
-|-----------------|--------------------------------------|
-| `vorgeschlagen` | proposed, no open question           |
-| `vorläufig`     | provisional concept, to be confirmed |
-| `offen`         | open question, see `open_question`   |
+The file is an object keyed by profile URL. Each entry describes the rows of
+`observation_fact` that one resource of this profile turns into:
 
-Entries with an empty `concept_cd` end up in `unmapped.csv`.
+```json
+{
+  "https://www.medizininformatik-initiative.de/fhir/ext/modul-icu/StructureDefinition/mii-pr-icu-score-rass": {
+    "concept": {
+      "concept_cd": "SNOMED:1345050000",
+      "valtype_cd": "N",
+      "nval_num": "@valueCodeableConcept.text",
+      "start_date": "@effectivePeriod.start | effectiveDateTime",
+      "end_date": "@effectivePeriod.end"
+    },
+    "modifiers": {
+      "fhirVersion": {
+        "valtype_cd": "T",
+        "tval_char": "4.0.1"
+      },
+      "answerCode": {
+        "valtype_cd": "T",
+        "tval_char": "@'LOINC:' + valueCodeableConcept.coding.where(system = 'http://loinc.org').code"
+      }
+    }
+  }
+}
+```
+
+- `concept` describes the main row (`modifier_cd` `@`).
+- Each entry in `modifiers` adds one row. Its key becomes the `modifier_cd`.
+  Modifier rows share resource, patient, encounter, concept and times with the
+  main row.
+- Keys inside `concept` and the modifiers are column names of
+  `observation_fact`: `concept_cd`, `valtype_cd`, `tval_char`, `nval_num`,
+  `units_cd`, `start_date`, `end_date`. `expected_unit` in `concept` is a check,
+  not a column (see below).
+- A value starting with `@` is a FHIRPath expression evaluated on the resource.
+  The first result is used. Any other value is taken as a constant.
+- A modifier whose expression finds nothing produces no row.
+- An optional `device_category` (`setting` or `measurement`) next to `concept`
+  limits the entry to resources whose linked `DeviceMetric` has this category.
+  Resources of another category have no entry.
+
+### Rejected resources
+
+A resource lands in `unmapped.csv` with one of these reasons, and none of its
+rows is imported:
+
+| Reason | When |
+|---|---|
+| `no concept in mapping` | its profile has no entry in the mapping |
+| `no numeric value` | `valtype_cd` is `N`, but `nval_num` is empty or not a number |
+| `unit differs from expected_unit` | `units_cd` does not match `expected_unit` |
+
+Resources with status `entered-in-error`, `cancelled` or `not-done` are skipped.
 
 ## Test data
 

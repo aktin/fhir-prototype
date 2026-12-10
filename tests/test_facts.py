@@ -10,7 +10,8 @@ from fhir_prototype.facts import (
     _device_category,
     _first,
     _profile,
-    _row,
+    _resolve,
+    _rule_rows,
     _split,
     build_facts,
 )
@@ -66,44 +67,59 @@ def test_first_does_not_modify_resource():
     assert observation == before
 
 
+HEARTRATE = "https://example.org/StructureDefinition/heartrate"
+VENTILATION = "https://example.org/StructureDefinition/ventilation"
 RULE = {
-    "profile": "https://example.org/StructureDefinition/heartrate",
-    "device_category": None,
-    "concept_cd": "LOINC:8867-4",
-    "valtype_cd": "N",
-    "value": "valueQuantity.value",
-    "unit": "valueQuantity.code",
-    "start": "effectivePeriod.start | effectiveDateTime",
-    "end": "effectivePeriod.end",
-    "expected_unit": "/min",
+    "concept": {
+        "concept_cd": "LOINC:8867-4",
+        "valtype_cd": "N",
+        "nval_num": "@valueQuantity.value",
+        "units_cd": "@valueQuantity.code",
+        "expected_unit": "/min",
+        "start_date": "@effectivePeriod.start | effectiveDateTime",
+        "end_date": "@effectivePeriod.end",
+    }
+}
+PROCEDURE_RULE = {
+    "concept": {
+        "concept_cd": "SNOMED:1149092001",
+        "start_date": "@performedPeriod.start | performedDateTime",
+        "end_date": "@performedPeriod.end",
+    }
 }
 
 
-def test_row_translates_observation_by_rule():
+def with_concept(**changes):
+    """RULE with other values in its concept block."""
+    return {"concept": {**RULE["concept"], **changes}}
+
+
+def test_rule_rows_translate_observation_by_rule():
     observation = make_observation()
     index = BundleIndex(make_bundle(PATIENT, ENCOUNTER, observation))
 
-    row = _row(observation, index, RULE)
+    rows = _rule_rows(observation, index, RULE)
 
-    assert row == {
-        "resource_type": "Observation",
-        "resource_id": "o1",
-        "patient_id": "p1",
-        "encounter_id": "e1",
-        "concept_cd": "LOINC:8867-4",
-        "modifier_cd": "@",
-        "start_date": "2024-01-15T09:00:00+01:00",
-        "end_date": None,
-        "valtype_cd": "N",
-        "tval_char": None,
-        "alt_codes": [],
-        "nval_num": 80,
-        "units_cd": "/min",
-        "expected_unit": "/min",
-    }
+    assert rows == [
+        {
+            "resource_type": "Observation",
+            "resource_id": "o1",
+            "patient_id": "p1",
+            "encounter_id": "e1",
+            "concept_cd": "LOINC:8867-4",
+            "modifier_cd": "@",
+            "start_date": "2024-01-15T09:00:00+01:00",
+            "end_date": None,
+            "valtype_cd": "N",
+            "tval_char": None,
+            "nval_num": 80,
+            "units_cd": "/min",
+            "expected_unit": "/min",
+        }
+    ]
 
 
-def test_row_reads_period_of_observation():
+def test_rule_rows_read_period_of_observation():
     observation = make_observation(
         effectivePeriod={
             "start": "2024-01-15T10:00:00+01:00",
@@ -113,22 +129,17 @@ def test_row_reads_period_of_observation():
     del observation["effectiveDateTime"]
     index = BundleIndex(make_bundle(PATIENT, ENCOUNTER, observation))
 
-    row = _row(observation, index, RULE)
+    [row] = _rule_rows(observation, index, RULE)
 
     assert row["start_date"] == "2024-01-15T10:00:00+01:00"
     assert row["end_date"] == "2024-01-15T10:01:00+01:00"
 
 
-def test_row_translates_procedure_without_value():
+def test_rule_rows_translate_procedure_without_value():
     procedure = make_procedure()
     index = BundleIndex(make_bundle(PATIENT, ENCOUNTER, procedure))
-    rule = {
-        "concept_cd": "SNOMED:1149092001",
-        "start": "performedPeriod.start | performedDateTime",
-        "end": "performedPeriod.end",
-    }
 
-    row = _row(procedure, index, rule)
+    [row] = _rule_rows(procedure, index, PROCEDURE_RULE)
 
     assert row["resource_type"] == "Procedure"
     assert row["resource_id"] == "pr1"
@@ -138,20 +149,6 @@ def test_row_translates_procedure_without_value():
     assert row["valtype_cd"] is None
     assert row["nval_num"] is None
     assert row["units_cd"] is None
-
-
-def test_row_without_rule_keeps_identity_but_has_no_concept():
-    observation = make_observation()
-    index = BundleIndex(make_bundle(PATIENT, ENCOUNTER, observation))
-
-    row = _row(observation, index, {})
-
-    assert row["resource_id"] == "o1"
-    assert row["patient_id"] == "p1"
-    assert row["encounter_id"] == "e1"
-    assert row["concept_cd"] is None
-    assert row["nval_num"] is None
-    assert row["start_date"] is None
 
 
 def make_fact(**overrides):
@@ -166,10 +163,10 @@ def make_fact(**overrides):
         "end_date": None,
         "valtype_cd": "N",
         "tval_char": None,
-        "alt_codes": [],
         "nval_num": 80,
         "units_cd": "/min",
         "expected_unit": "/min",
+        "fact": 0,
     }
     fact.update(overrides)
     return fact
@@ -229,8 +226,8 @@ def test_split_separates_accepted_and_rejected_rows():
     facts = pd.DataFrame(
         [
             make_fact(resource_id="o1"),
-            make_fact(resource_id="o2", concept_cd=None),
-            make_fact(resource_id="o3", nval_num=None),
+            make_fact(resource_id="o2", concept_cd=None, fact=1),
+            make_fact(resource_id="o3", nval_num=None, fact=2),
         ]
     )
 
@@ -241,19 +238,9 @@ def test_split_separates_accepted_and_rejected_rows():
     assert result.unmapped["reason"].tolist() == ["no concept in mapping", "no numeric value"]
 
 
-PROCEDURE_RULE = {
-    "profile": "https://example.org/StructureDefinition/ventilation",
-    "device_category": None,
-    "concept_cd": "SNOMED:1149092001",
-    "valtype_cd": None,
-    "start": "performedPeriod.start | performedDateTime",
-    "end": "performedPeriod.end",
-}
-
-
-def facts_of(*resources, rules=(RULE, PROCEDURE_RULE)):
+def facts_of(*resources, mapping=None):
     index = BundleIndex(make_bundle(PATIENT, ENCOUNTER, *resources))
-    return build_facts(index, list(rules))
+    return build_facts(index, {HEARTRATE: RULE, VENTILATION: PROCEDURE_RULE} if mapping is None else mapping)
 
 
 def test_build_facts_translates_observations_and_procedures():
@@ -280,31 +267,31 @@ def test_build_facts_converts_times_to_utc():
 
 
 def test_build_facts_stores_decimal_value_as_number():
-    rule = {**RULE, "expected_unit": "Cel"}
+    rule = with_concept(expected_unit="Cel")
     observation = make_observation(valueQuantity={"value": 36.6, "unit": "°C", "code": "Cel"})
 
-    result = facts_of(observation, rules=[rule])
+    result = facts_of(observation, mapping={HEARTRATE: rule})
 
     assert result.facts.iloc[0]["nval_num"] == 36.6
     assert result.facts["nval_num"].dtype == "float64"
 
 
 def test_build_facts_reads_number_from_text():
-    rule = {**RULE, "value": "valueCodeableConcept.text", "unit": None, "expected_unit": None}
+    rule = with_concept(nval_num="@valueCodeableConcept.text", units_cd=None, expected_unit=None)
     observation = make_observation(valueCodeableConcept={"text": "-4"})
     del observation["valueQuantity"]
 
-    result = facts_of(observation, rules=[rule])
+    result = facts_of(observation, mapping={HEARTRATE: rule})
 
     assert result.facts.iloc[0]["nval_num"] == -4
 
 
 def test_build_facts_rejects_text_that_is_not_a_number():
-    rule = {**RULE, "value": "valueCodeableConcept.text", "unit": None, "expected_unit": None}
+    rule = with_concept(nval_num="@valueCodeableConcept.text", units_cd=None, expected_unit=None)
     observation = make_observation(valueCodeableConcept={"text": "unknown"})
     del observation["valueQuantity"]
 
-    result = facts_of(observation, rules=[rule])
+    result = facts_of(observation, mapping={HEARTRATE: rule})
 
     assert len(result.facts) == 0
     assert result.unmapped["reason"].tolist() == ["no numeric value"]
@@ -318,11 +305,13 @@ def test_build_facts_leaves_value_empty_without_numeric_value_type():
 
 
 def test_build_facts_moves_resource_without_rule_to_unmapped():
-    result = facts_of(make_observation(), rules=[])
+    result = facts_of(make_observation(), mapping={})
 
     assert len(result.facts) == 0
     assert result.unmapped["resource_id"].tolist() == ["o1"]
     assert result.unmapped["reason"].tolist() == ["no concept in mapping"]
+    # Without a rule the start is still read, so unmapped.csv shows when the value was taken.
+    assert result.unmapped.iloc[0]["start_date"] == pd.Timestamp("2024-01-15T08:00:00Z")
 
 
 def test_build_facts_skips_resources_with_excluded_status():
@@ -336,17 +325,17 @@ def test_build_facts_skips_resources_with_excluded_status():
     assert len(result.unmapped) == 0
 
 
-def test_build_facts_picks_rule_by_device_category():
-    device = {"resourceType": "DeviceMetric", "id": "d1", "category": "setting"}
+@pytest.mark.parametrize("category, concepts", [("setting", ["TEST:SET"]), ("measurement", [])])
+def test_build_facts_applies_rule_only_to_its_device_category(category, concepts):
+    device = {"resourceType": "DeviceMetric", "id": "d1", "category": category}
     observation = make_observation(device={"reference": f"{BASE}/DeviceMetric/d1"})
-    rules = [
-        {**RULE, "device_category": "setting", "concept_cd": "TEST:SET"},
-        {**RULE, "device_category": "measurement", "concept_cd": "TEST:MEAS"},
-    ]
+    rule = {"device_category": "setting", **with_concept(concept_cd="TEST:SET")}
 
-    result = facts_of(device, observation, rules=rules)
+    result = facts_of(device, observation, mapping={HEARTRATE: rule})
 
-    assert result.facts["concept_cd"].tolist() == ["TEST:SET"]
+    assert result.facts["concept_cd"].tolist() == concepts
+    # A resource of another category has no rule.
+    assert len(result.unmapped) == 1 - len(concepts)
 
 
 def test_build_facts_handles_bundle_without_fact_resources():
@@ -360,9 +349,10 @@ def test_build_facts_handles_bundle_without_fact_resources():
 @pytest.mark.parametrize(
     "fixture, facts, unmapped",
     [
-        ("bundle_min.json", 51, 10),
-        ("bundle_max_1.json", 201, 40),
-        ("bundle_max_2.json", 201, 40),
+        # 51 and 201 facts, plus 3 modifier rows per RASS and 2 per VAS.
+        ("bundle_min.json", 61, 10),
+        ("bundle_max_1.json", 241, 40),
+        ("bundle_max_2.json", 241, 40),
     ],
 )
 def test_build_facts_counts_in_fixtures(fixture, facts, unmapped):
@@ -390,38 +380,39 @@ def test_build_facts_handles_dst_change_in_max_bundle_2():
     assert start_of(result.unmapped, "icu-vent-map-measured-bd30493bd56f") == pd.Timestamp("2024-03-31T00:29:00Z")
 
 
-ALT_RULE = {**RULE, "alt_codes": ["LOINC:8310-5", "SNOMED:386725007"]}
+MODIFIER_RULE = {
+    **RULE,
+    "modifiers": {
+        "fhirVersion": {"valtype_cd": "T", "tval_char": "4.0.1"},
+        "altCode:SNOMED": {
+            "valtype_cd": "T",
+            "tval_char": "@'SNOMED:' + code.coding.where(system = 'http://snomed.info/sct').code",
+        },
+    },
+}
 
 
-def test_build_facts_adds_alt_code_row_per_alternative_code():
-    result = facts_of(make_observation(), rules=[ALT_RULE])
+def test_build_facts_adds_modifier_rows_after_their_fact():
+    result = facts_of(make_observation(), mapping={HEARTRATE: MODIFIER_RULE})
 
     facts = result.facts
-    assert facts["modifier_cd"].tolist() == ["@", "altCode", "altCode"]
-    assert facts["valtype_cd"].tolist() == ["N", "T", "T"]
-    assert facts["tval_char"].tolist()[1:] == ["LOINC:8310-5", "SNOMED:386725007"]
-    assert pd.isna(facts["tval_char"].iloc[0])
-    assert facts["concept_cd"].tolist() == ["LOINC:8867-4"] * 3
-    assert facts["resource_id"].tolist() == ["o1"] * 3
+    # The observation has no SNOMED code, so altCode:SNOMED is left out.
+    assert facts["modifier_cd"].tolist() == ["@", "fhirVersion"]
+    assert facts["valtype_cd"].tolist() == ["N", "T"]
+    assert facts["tval_char"].iloc[1] == "4.0.1"
+    assert facts["concept_cd"].tolist() == ["LOINC:8867-4"] * 2
     assert facts["start_date"].nunique() == 1
     assert facts["nval_num"].iloc[0] == 80
-    assert facts["nval_num"].iloc[1:].isna().all()
-    assert facts["units_cd"].iloc[1:].isna().all()
+    assert pd.isna(facts["nval_num"].iloc[1])
 
 
-def test_build_facts_adds_no_alt_code_rows_for_rejected_fact():
+def test_build_facts_adds_no_modifier_rows_for_rejected_fact():
     observation = make_observation(valueQuantity={"value": 80, "unit": "/h", "code": "/h"})
 
-    result = facts_of(observation, rules=[ALT_RULE])
+    result = facts_of(observation, mapping={HEARTRATE: MODIFIER_RULE})
 
     assert len(result.facts) == 0
-    assert len(result.unmapped) == 1
-
-
-def test_build_facts_adds_no_alt_code_rows_without_alternative_codes():
-    result = facts_of(make_observation())
-
-    assert result.facts["modifier_cd"].tolist() == ["@"]
+    assert result.unmapped["modifier_cd"].tolist() == ["@"]
 
 
 def test_profile_returns_first_profile_of_resource():
@@ -457,3 +448,89 @@ def test_build_facts_fails_on_unknown_reference(field):
 
     with pytest.raises(UnresolvedReferenceError, match=missing):
         facts_of(observation)
+
+
+def test_resolve_returns_constant_as_is():
+    assert _resolve(make_observation(), "4.0.1") == "4.0.1"
+    assert _resolve(make_observation(), 7) == 7
+    assert _resolve(make_observation(), None) is None
+
+
+def test_resolve_evaluates_expression_after_at_sign():
+    observation = make_observation()
+
+    assert _resolve(observation, "@valueQuantity.value") == 80
+    assert _resolve(observation, "@valueQuantity.code") == "/min"
+
+
+def test_resolve_builds_prefixed_code():
+    observation = make_observation(
+        valueCodeableConcept={"coding": [{"system": "http://loinc.org", "code": "LA33966-5"}], "text": "-4"}
+    )
+    expression = "@'LOINC:' + valueCodeableConcept.coding.where(system = 'http://loinc.org').code"
+
+    assert _resolve(observation, expression) == "LOINC:LA33966-5"
+
+
+def test_resolve_returns_none_when_expression_finds_nothing():
+    # A prefix plus an empty result is empty in FHIRPath, so no modifier row with only "LOINC:" is written.
+    expression = "@'LOINC:' + valueCodeableConcept.coding.where(system = 'http://loinc.org').code"
+
+    assert _resolve(make_observation(), "@valueInteger") is None
+    assert _resolve(make_observation(), expression) is None
+
+
+# The RASS rule of the new mapping format, as in issue #52.
+RASS_RULE = {
+    "concept": {
+        "concept_cd": "SNOMED:1345050000",
+        "valtype_cd": "N",
+        "nval_num": "@valueCodeableConcept.text",
+        "start_date": "@effectivePeriod.start | effectiveDateTime",
+        "end_date": "@effectivePeriod.end",
+    },
+    "modifiers": {
+        "fhirVersion": {"valtype_cd": "T", "tval_char": "4.0.1"},
+        "answerCode": {
+            "valtype_cd": "T",
+            "tval_char": "@'LOINC:' + valueCodeableConcept.coding.where(system = 'http://loinc.org').code",
+        },
+        "codeVersion": {
+            "valtype_cd": "T",
+            "tval_char": "@code.coding.where(system = 'http://snomed.info/sct').version",
+        },
+    },
+}
+SNOMED_VERSION = "http://snomed.info/sct/900000000000207008/version/20241101"
+
+
+def _rass_of_bundle_max_1():
+    index = BundleIndex(load_bundle(FIXTURES / "bundle_max_1.json"))
+    rass = next(resource for resource in index.of_type("Observation") if resource["id"] == "icu-rass-01ffe83fe423")
+    return rass, index
+
+
+def test_rule_rows_build_concept_row_and_one_row_per_modifier():
+    rass, index = _rass_of_bundle_max_1()
+
+    rows = _rule_rows(rass, index, RASS_RULE)
+
+    assert [(row["modifier_cd"], row["valtype_cd"], row["tval_char"], row["nval_num"]) for row in rows] == [
+        ("@", "N", None, "-4"),
+        ("fhirVersion", "T", "4.0.1", None),
+        ("answerCode", "T", "LOINC:LA33966-5", None),
+        ("codeVersion", "T", SNOMED_VERSION, None),
+    ]
+    # Modifier rows belong to the fact: same resource, concept and start, so they get its instance_num (#20).
+    assert {(row["resource_id"], row["concept_cd"], row["start_date"]) for row in rows} == {
+        ("icu-rass-01ffe83fe423", "SNOMED:1345050000", "2024-01-15T09:00:00+01:00")
+    }
+
+
+def test_rule_rows_leave_out_modifier_without_value():
+    rass, index = _rass_of_bundle_max_1()
+    del rass["valueCodeableConcept"]["coding"]
+
+    rows = _rule_rows(rass, index, RASS_RULE)
+
+    assert [row["modifier_cd"] for row in rows] == ["@", "fhirVersion", "codeVersion"]

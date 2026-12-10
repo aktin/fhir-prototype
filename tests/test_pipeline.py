@@ -67,7 +67,7 @@ def test_run_writes_one_subfolder_per_bundle(tmp_path):
         for file in ["patients.csv", "encounters.csv", "facts.csv", "unmapped.csv"]:
             assert (output / name.removesuffix(".json") / file).exists()
     facts = pd.read_csv(output / "bundle_min" / "facts.csv")
-    assert len(facts) == 51
+    assert len(facts) == 61
     assert facts["concept_cd"].notna().all()
 
 
@@ -131,7 +131,8 @@ def test_run_drops_invalid_resource_and_keeps_the_other_facts(tmp_path, caplog):
     run(_zip(tmp_path, "bundle_min.json"), importer, validator=validator)
 
     [(_, _, result)] = importer.calls
-    assert len(result.facts) == 50
+    # One RASS less: its row and its 3 modifier rows.
+    assert len(result.facts) == 57
     assert "icu-rass-8e8c3cbd8f5b" not in set(result.facts["resource_id"])
     assert [r.levelno for r in caplog.records] == [logging.WARNING]
     message = caplog.records[0].getMessage()

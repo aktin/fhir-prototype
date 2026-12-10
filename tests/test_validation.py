@@ -336,7 +336,7 @@ def test_hapi_validator_raises_if_jar_is_missing(tmp_path):
 )
 def test_hapi_validator_runs_real_validator_on_bundle_min():
     validator = HapiValidator(
-        profiles={entry["profile"] for entry in load_mapping()},
+        profiles=set(load_mapping()),
         java="java",
         jar=JAR,
         ig=PROFILES,

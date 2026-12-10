@@ -149,7 +149,7 @@ def build(
 
 
 def main() -> None:
-    roots = sorted({entry["profile"] for entry in load_mapping()})
+    roots = sorted(load_mapping())
     missing_roots, missing_references = build(PACKAGES_DIR, RELEASE, roots, OUT_DIR, VALIDATOR_PACKAGES)
     print(f"Wrote {len(list(OUT_DIR.glob('*.json')))} files for {len(roots)} mapping profiles to {OUT_DIR}")
     print(f"Mapping profiles not in {RELEASE}:")
