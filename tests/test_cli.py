@@ -117,7 +117,10 @@ def test_main_fails_if_database_cannot_be_reached(delivery, env, capsys):
         yield
 
     assert cli.main([str(delivery), "--env", str(env)], open_importer=unreachable) == 1
-    assert "error: database error: connection refused" in capsys.readouterr().err
+    captured = capsys.readouterr()
+    assert "error: database error: connection refused" in captured.err
+    # No importer was opened, so there are no numbers to print.
+    assert captured.out == ""
 
 
 def test_main_fails_if_connection_is_lost_during_import(delivery, env, importer, capsys):
@@ -144,3 +147,20 @@ def test_main_prints_numbers_of_importer_after_summary(delivery, env, importer, 
     importer.summary = lambda: {"New patients": 1, "Facts written": 51}
     assert cli.main([str(delivery), "--env", str(env)], open_importer=importer.open) == 0
     assert capsys.readouterr().out.endswith("Unmapped rows: 2\nNew patients: 1\nFacts written: 51\n")
+
+
+def test_main_prints_numbers_of_importer_on_database_error(delivery, env, importer, capsys):
+    written = []
+
+    def fail_on_second_bundle(name, frames, result):
+        if written:
+            raise psycopg.OperationalError("the connection is lost")
+        written.append(name)
+
+    importer.write = fail_on_second_bundle
+    importer.summary = lambda: {"Facts written": len(written)}
+    assert cli.main([str(delivery), "--env", str(env)], open_importer=importer.open) == 1
+    captured = capsys.readouterr()
+    assert "error: database error: the connection is lost" in captured.err
+    # The first bundle was committed before the error, so the log must show what was written.
+    assert captured.out == "Facts written: 1\n"
