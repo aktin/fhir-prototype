@@ -116,7 +116,7 @@ def test_i2b2_importer_writes_fact_values(db):
     frames, result = _bundle_min()
     I2b2Importer(db, SETTINGS).write("bundle_min.json", frames, result)
     facts = _facts(db, find_encounter_num(db, ENCOUNTER_IDE))
-    rass = next(fact for fact in facts if fact[10] == "icu-rass-8e8c3cbd8f5b")
+    rass = next(fact for fact in facts if fact[1] == "SNOMED:1345050000" and fact[3] == datetime(2024, 6, 3, 15, 30))
     # 13:30 UTC is 15:30 local summer time. No unit and no end date are NULL, not "NaN".
     assert rass[1:11] == (
         "SNOMED:1345050000",
@@ -128,7 +128,7 @@ def test_i2b2_importer_writes_fact_values(db):
         -4,
         None,
         None,
-        "icu-rass-8e8c3cbd8f5b",
+        "FHIR",
     )
     assert rass[11] is not None
 
@@ -151,7 +151,5 @@ def test_i2b2_importer_writes_nothing_of_bundle_if_a_fact_fails(db):
         I2b2Importer(db, SETTINGS).write("bundle_min.json", frames, result)
     assert find_patient_num(db, PATIENT_IDE) is None
     assert find_encounter_num(db, ENCOUNTER_IDE) is None
-    count = db.execute(
-        "SELECT COUNT(*) FROM observation_fact WHERE sourcesystem_cd = %s", ("icu-rass-8e8c3cbd8f5b",)
-    ).fetchone()
+    count = db.execute("SELECT COUNT(*) FROM observation_fact WHERE sourcesystem_cd = %s", ("FHIR",)).fetchone()
     assert count == (0,)
