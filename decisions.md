@@ -2,6 +2,37 @@
 
 Decisions of the team that the code does not explain by itself. Newest first.
 
+## 2026-12-10: Replace the facts of an encounter on reimport (#21)
+
+**Context**
+
+An encounter can arrive again in a later delivery, for example while the patient is still in the ICU. Inserting
+its facts again failed on the primary key of `observation_fact`. The facts of this import must be found again
+without touching facts of other sources for the same encounter: the CDA import also writes `provider_id` `@`, and
+the resource `id` as `sourcesystem_cd` (#20) does not find a fact whose resource is missing in the new delivery.
+
+**Decision**
+
+- `sourcesystem_cd` is `FHIR` for all facts of the import. It is kept in one constant, `SOURCESYSTEM_CD`, and
+  replaces the resource `id` of #20.
+- If the encounter of a bundle is already in `encounter_mapping`, its facts with this `sourcesystem_cd` are deleted
+  before the new facts are inserted, in the same transaction as the insert, as the P21 script does
+  (`ObservationFactTableHandler.delete_data`).
+- `I2b2Importer` counts new encounters and updated encounters. An encounter is updated if it was in
+  `encounter_mapping` before, even if only another source wrote facts for it.
+
+**Consequences**
+
+- This is only correct if every delivery contains the complete current state of the encounter. If CSV2FHIR sends
+  only the changes since the last delivery, a reimport deletes data.
+- The resource `id` is no longer stored.
+
+**Open questions**
+
+- Does CSV2FHIR send the complete state of an encounter or only the changes?
+- Which code should `sourcesystem_cd` have in the end (for example `FHIR`, `CSV2FHIR` or `NUM-RAPID`)?
+- Should `upload_id` hold one id per import run?
+
 ## 2026-12-09: Fixed values and dates of the facts in observation_fact (#20)
 
 **Context**
@@ -12,7 +43,8 @@ FHIR data, and the date columns are `timestamp without time zone`, while the fac
 **Decision**
 
 - `provider_id` is `@` for all facts of the import, for now. It is kept in one constant, `PROVIDER_ID`.
-- `sourcesystem_cd` is the `id` of the FHIR resource the fact comes from. This is temporary.
+- `sourcesystem_cd` is the `id` of the FHIR resource the fact comes from. This is temporary. Replaced by one
+  fixed code on 2026-12-10 (#21).
 - All dates (`start_date`, `end_date`, `import_date`, `update_date`, `download_date`) are stored as local time
   `Europe/Berlin` without time zone.
 - A fact without `start_date` gets the start of its encounter, as in the P21 script.
