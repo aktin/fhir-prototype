@@ -50,11 +50,20 @@ def main(
     logging.basicConfig(level=logging.WARNING, format="%(levelname)s: %(message)s")
     try:
         with open_importer(settings) as importer:
-            run(args.zip, importer)
+            stats = run(args.zip, importer)
+            numbers = importer.summary()
     except InvalidBundleError as error:
         print(f"error: {error}", file=sys.stderr)
         return 1
     except psycopg.OperationalError as error:
         print(f"error: database error: {error}", file=sys.stderr)
         return 1
+    # The summary goes to stdout, apart from the warnings on stderr.
+    print(f"Bundles in ZIP: {stats.bundles_in_zip}")
+    print(f"Bundles imported: {stats.bundles_imported}")
+    print(f"Bundles skipped: {stats.bundles_skipped}")
+    print(f"Invalid resources removed: {stats.resources_dropped}")
+    print(f"Unmapped rows: {stats.unmapped_rows}")
+    for label, value in numbers.items():
+        print(f"{label}: {value}")
     return 0

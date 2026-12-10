@@ -26,6 +26,10 @@ class Importer(ABC):
     @abstractmethod
     def write(self, name: str, frames: BundleFrames, result: MappingResult) -> None: ...
 
+    def summary(self) -> dict[str, int]:
+        """Numbers of the import for the summary of the CLI, label to number. Empty if the target counts nothing."""
+        return {}
+
 
 class CsvImporter(Importer):
     """Writes the result of each bundle as CSV files into its own subfolder."""
@@ -90,3 +94,6 @@ class I2b2Importer(Importer):
         # Only after the commit: a rolled back bundle adds nothing.
         self.new_patients += new_patients
         self.facts_written += len(records)
+
+    def summary(self) -> dict[str, int]:
+        return {"New patients": self.new_patients, "Facts written": self.facts_written}
