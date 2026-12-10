@@ -53,6 +53,13 @@ def _first(resource: Resource, path: str | None) -> Any:
     return next(iter(evaluate(copy.deepcopy(resource), path)), None)
 
 
+def _resolve(resource: Resource, value: Any) -> Any:
+    """Return a constant as is, or evaluate it as FHIRPath when it starts with @."""
+    if isinstance(value, str) and value.startswith("@"):
+        return _first(resource, value[1:])
+    return value
+
+
 def _row(resource: Resource, index: BundleIndex, rule: dict) -> dict:
     """Translate one resource into one fact row using its mapping rule."""
     return {
