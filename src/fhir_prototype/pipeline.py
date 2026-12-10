@@ -56,7 +56,7 @@ def _run_bundle(
     bundle: dict[str, Any],
     importer: Importer,
     validator: BundleValidator,
-    mapping: list[dict[Any, Any]],
+    mapping: dict[str, dict[Any, Any]],
     stats: ImportStats,
 ) -> None:
     """Run all steps for one bundle and hand the result to the importer.
