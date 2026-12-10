@@ -6,7 +6,7 @@ import pytest
 
 from fhir_prototype.bundle_loader import InvalidBundleError
 from fhir_prototype.importer import CsvImporter, Importer
-from fhir_prototype.pipeline import run
+from fhir_prototype.pipeline import ImportStats, run
 from fhir_prototype.validation import BundleValidator, ValidationResult
 from helpers import BASE, ENCOUNTER, FIXTURES, PATIENT, make_bundle, make_encounter, make_observation, write_zip
 
@@ -197,3 +197,57 @@ def test_run_without_invalid_resources_matches_run_without_validation(tmp_path):
 
     pd.testing.assert_frame_equal(validated.calls[0][2].facts, unvalidated.calls[0][2].facts)
     pd.testing.assert_frame_equal(validated.calls[0][2].unmapped, unvalidated.calls[0][2].unmapped)
+
+
+class RejectNamed(BundleValidator):
+    """Rejects the bundle with the given name, accepts all others."""
+
+    def __init__(self, name):
+        self.name = name
+
+    def validate(self, name, bundle):
+        return ValidationResult(bundle_errors=["rejected"] if name == self.name else [])
+
+
+def test_run_returns_stats_of_imported_bundles(tmp_path):
+    stats = run(_fixture_zip(tmp_path), RecordingImporter())
+
+    # Unmapped rows: 10 in bundle_min.json, 40 in each bundle_max_*.json.
+    assert stats == ImportStats(
+        bundles_in_zip=3, bundles_imported=3, bundles_skipped=0, resources_dropped=0, unmapped_rows=90
+    )
+
+
+def test_run_counts_skipped_bundles(tmp_path):
+    zip_path = _zip(tmp_path, "bundle_min.json", "bundle_max_1.json")
+
+    stats = run(zip_path, RecordingImporter(), validator=RejectNamed("bundle_max_1.json"))
+
+    # The skipped bundle adds no unmapped rows.
+    assert stats == ImportStats(
+        bundles_in_zip=2, bundles_imported=1, bundles_skipped=1, resources_dropped=0, unmapped_rows=10
+    )
+
+
+def test_run_counts_dropped_resources(tmp_path):
+    validator = FixedValidator(ValidationResult(invalid={RASS: ["Bundle.entry[3].resource: slice not found"]}))
+
+    stats = run(_zip(tmp_path, "bundle_min.json"), RecordingImporter(), validator=validator)
+
+    assert stats == ImportStats(
+        bundles_in_zip=1, bundles_imported=1, bundles_skipped=0, resources_dropped=1, unmapped_rows=10
+    )
+
+
+def test_run_counts_broken_json_as_skipped_bundle(tmp_path):
+    bundle_min = (FIXTURES / "bundle_min.json").read_text(encoding="utf-8")
+    zip_path = write_zip(
+        tmp_path / "delivery.zip", {"broken.json": '{"resourceType": "Bundle", ', "bundle_min.json": bundle_min}
+    )
+
+    stats = run(zip_path, RecordingImporter())
+
+    # load_zip skips the broken entry before run sees it, it still counts as a bundle of the ZIP.
+    assert stats == ImportStats(
+        bundles_in_zip=2, bundles_imported=1, bundles_skipped=1, resources_dropped=0, unmapped_rows=10
+    )

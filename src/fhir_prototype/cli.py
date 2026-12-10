@@ -21,6 +21,12 @@ def open_i2b2_importer(settings: Settings) -> Iterator[Importer]:
         yield I2b2Importer(conn, settings)
 
 
+def _print_numbers(numbers: dict[str, int]) -> None:
+    """Print the numbers of the importer to stdout, one line each."""
+    for label, value in numbers.items():
+        print(f"{label}: {value}")
+
+
 def main(
     argv: list[str] | None = None,
     open_importer: Callable[[Settings], AbstractContextManager[Importer]] = open_i2b2_importer,
@@ -48,13 +54,26 @@ def main(
         parser.error(str(error))
     # Warnings about skipped bundles and dropped resources are shown in the terminal.
     logging.basicConfig(level=logging.WARNING, format="%(levelname)s: %(message)s")
+    numbers: dict[str, int] = {}
     try:
         with open_importer(settings) as importer:
-            run(args.zip, importer)
+            try:
+                stats = run(args.zip, importer)
+            finally:
+                # Also on an error: the bundles before it are committed.
+                numbers = importer.summary()
     except InvalidBundleError as error:
         print(f"error: {error}", file=sys.stderr)
         return 1
     except psycopg.OperationalError as error:
         print(f"error: database error: {error}", file=sys.stderr)
+        _print_numbers(numbers)
         return 1
+    # The summary goes to stdout, apart from the warnings on stderr.
+    print(f"Bundles in ZIP: {stats.bundles_in_zip}")
+    print(f"Bundles imported: {stats.bundles_imported}")
+    print(f"Bundles skipped: {stats.bundles_skipped}")
+    print(f"Invalid resources removed: {stats.resources_dropped}")
+    print(f"Unmapped rows: {stats.unmapped_rows}")
+    _print_numbers(numbers)
     return 0

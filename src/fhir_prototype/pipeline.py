@@ -1,9 +1,10 @@
 import logging
+from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
 from fhir_prototype.bundle_index import BundleIndex, UnresolvedReferenceError
-from fhir_prototype.bundle_loader import InvalidBundleError, load_zip
+from fhir_prototype.bundle_loader import InvalidBundleError, count_bundle_entries, load_zip
 from fhir_prototype.dates import parse_dates
 from fhir_prototype.facts import build_facts
 from fhir_prototype.frames import bundle_to_frames
@@ -15,6 +16,17 @@ logger = logging.getLogger(__name__)
 
 # Every fact references them, so the bundle cannot be imported without them.
 REQUIRED_TYPES = {"Patient", "Encounter"}
+
+
+@dataclass
+class ImportStats:
+    """Numbers of one run over a ZIP file, for the summary at the end of the import."""
+
+    bundles_in_zip: int = 0
+    bundles_imported: int = 0
+    bundles_skipped: int = 0
+    resources_dropped: int = 0
+    unmapped_rows: int = 0
 
 
 def _drop_invalid(name: str, bundle: dict[str, Any], validation: ValidationResult) -> dict[str, Any]:
@@ -45,34 +57,45 @@ def _run_bundle(
     importer: Importer,
     validator: BundleValidator,
     mapping: list[dict[Any, Any]],
+    stats: ImportStats,
 ) -> None:
-    """Run all steps for one bundle and hand the result to the importer."""
-    bundle = _drop_invalid(name, bundle, validator.validate(name, bundle))
-    index = BundleIndex(bundle)
+    """Run all steps for one bundle and hand the result to the importer.
+
+    stats only changes once the importer has written the bundle, so a failed bundle adds nothing.
+    """
+    kept = _drop_invalid(name, bundle, validator.validate(name, bundle))
+    index = BundleIndex(kept)
     frames = parse_dates(bundle_to_frames(index))
     result = build_facts(index, mapping)
     importer.write(name, frames, result)
+    stats.resources_dropped += len(bundle.get("entry", [])) - len(kept["entry"])
+    stats.unmapped_rows += len(result.unmapped)
 
 
 def run(
     zip_path: str | Path,
     importer: Importer,
     validator: BundleValidator = NoValidation(),
-) -> None:
-    """Run the pipeline for every bundle in a ZIP file.
+) -> ImportStats:
+    """Run the pipeline for every bundle in a ZIP file and return its stats.
 
     Bundles that fail are skipped with a warning. Raises InvalidBundleError if
     no bundle could be processed.
     """
     mapping = load_mapping()
-    processed = 0
-    for name, bundle in load_zip(zip_path).items():
+    bundles = load_zip(zip_path)
+    stats = ImportStats(bundles_in_zip=count_bundle_entries(zip_path))
+    # Entries that load_zip skipped as broken JSON are skipped bundles too.
+    stats.bundles_skipped = stats.bundles_in_zip - len(bundles)
+    for name, bundle in bundles.items():
         try:
-            _run_bundle(name, bundle, importer, validator, mapping)
+            _run_bundle(name, bundle, importer, validator, mapping, stats)
         except (InvalidBundleError, UnresolvedReferenceError) as e:
             logger.warning("Skipping bundle %s: %s", name, e)
+            stats.bundles_skipped += 1
         else:
-            processed += 1
+            stats.bundles_imported += 1
 
-    if processed == 0:
+    if stats.bundles_imported == 0:
         raise InvalidBundleError(f"{zip_path}: no bundle could be processed")
+    return stats
