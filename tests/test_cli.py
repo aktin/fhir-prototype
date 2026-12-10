@@ -130,3 +130,17 @@ def test_main_fails_if_connection_is_lost_during_import(delivery, env, importer,
     assert "error: database error: the connection is lost" in err
     # The connection was opened, so the message must not claim otherwise.
     assert "cannot connect" not in err
+
+
+def test_main_prints_summary_of_import(delivery, env, importer, capsys):
+    assert cli.main([str(delivery), "--env", str(env)], open_importer=importer.open) == 0
+    # The observation of the test bundle has no mapping, so each bundle has one unmapped row.
+    assert capsys.readouterr().out == (
+        "Bundles in ZIP: 2\nBundles imported: 2\nBundles skipped: 0\nInvalid resources removed: 0\nUnmapped rows: 2\n"
+    )
+
+
+def test_main_prints_numbers_of_importer_after_summary(delivery, env, importer, capsys):
+    importer.summary = lambda: {"New patients": 1, "Facts written": 51}
+    assert cli.main([str(delivery), "--env", str(env)], open_importer=importer.open) == 0
+    assert capsys.readouterr().out.endswith("Unmapped rows: 2\nNew patients: 1\nFacts written: 51\n")
