@@ -28,6 +28,10 @@ class Importer(ABC):
     @abstractmethod
     def write(self, name: str, frames: BundleFrames, result: MappingResult) -> None: ...
 
+    def summary(self) -> dict[str, int]:
+        """Numbers of the import for the summary of the CLI, label to number. Empty if the target counts nothing."""
+        return {}
+
 
 class CsvImporter(Importer):
     """Writes the result of each bundle as CSV files into its own subfolder."""
@@ -47,12 +51,15 @@ class CsvImporter(Importer):
 class I2b2Importer(Importer):
     """Writes the facts of each bundle to observation_fact of the AKTIN DWH, one transaction per bundle.
 
+    new_patients and facts_written count what the committed bundles added to the DWH.
     new_encounters and updated_encounters count the encounters that were created or imported before.
     """
 
     def __init__(self, conn: psycopg.Connection[tuple[Any, ...]], settings: Settings) -> None:
         self._conn = conn
         self._settings = settings
+        self.new_patients = 0
+        self.facts_written = 0
         self.new_encounters = 0
         self.updated_encounters = 0
 
@@ -64,6 +71,7 @@ class I2b2Importer(Importer):
         """
         patients = frames.patients
         encounters = frames.encounters
+        new_patients = 0
         with self._conn.transaction():
             patient_ides = {}
             patient_nums = {}
@@ -72,6 +80,7 @@ class I2b2Importer(Importer):
                 patient_num = find_patient_num(self._conn, ide)
                 if patient_num is None:
                     patient_num = create_patient(self._conn, ide)
+                    new_patients += 1
                 patient_ides[patient_id] = ide
                 patient_nums[patient_id] = patient_num
             encounter_nums = {}
@@ -92,3 +101,9 @@ class I2b2Importer(Importer):
             records = rows.astype(object).where(rows.notna(), None)
             with self._conn.cursor() as cursor:
                 cursor.executemany(INSERT_FACT, list(records.itertuples(index=False)))
+        # Only after the commit: a rolled back bundle adds nothing.
+        self.new_patients += new_patients
+        self.facts_written += len(records)
+
+    def summary(self) -> dict[str, int]:
+        return {"New patients": self.new_patients, "Facts written": self.facts_written}

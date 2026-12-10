@@ -231,3 +231,36 @@ def test_i2b2_importer_counts_new_and_updated_encounters(db):
     importer.write("bundle_max_2.json", *_bundle_max_2())
     importer.write("bundle_max_2.json", *_bundle_max_2())
     assert (importer.new_encounters, importer.updated_encounters) == (2, 1)
+
+
+def test_i2b2_importer_counts_new_patients_and_written_facts(db):
+    importer = I2b2Importer(db, SETTINGS)
+    importer.write("bundle_min.json", *_bundle_min())
+    assert (importer.new_patients, importer.facts_written) == (1, 51)
+
+
+def test_i2b2_importer_does_not_count_existing_patient(db):
+    create_patient(db, PATIENT_IDE)
+    importer = I2b2Importer(db, SETTINGS)
+    importer.write("bundle_min.json", *_bundle_min())
+    assert (importer.new_patients, importer.facts_written) == (0, 51)
+
+
+def test_i2b2_importer_counts_nothing_of_failed_bundle(db):
+    frames, result = _bundle_min()
+    result.facts.loc[result.facts.index[-1], "concept_cd"] = "X" * 51
+    importer = I2b2Importer(db, SETTINGS)
+    with pytest.raises(psycopg.errors.StringDataRightTruncation):
+        importer.write("bundle_min.json", frames, result)
+    # The transaction is rolled back, so the patient and the facts of the bundle do not exist.
+    assert (importer.new_patients, importer.facts_written) == (0, 0)
+
+
+def test_csv_importer_has_no_summary(tmp_path):
+    assert CsvImporter(tmp_path).summary() == {}
+
+
+def test_i2b2_importer_summary_shows_new_patients_and_written_facts(db):
+    importer = I2b2Importer(db, SETTINGS)
+    importer.write("bundle_min.json", *_bundle_min())
+    assert importer.summary() == {"New patients": 1, "Facts written": 51}

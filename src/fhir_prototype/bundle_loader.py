@@ -52,6 +52,17 @@ def _parse_bundle(text: str, source: str) -> dict[str, Any]:
     return data
 
 
+def _bundle_names(archive: zipfile.ZipFile) -> list[str]:
+    """Names of the JSON files in the root of the archive, sorted."""
+    return sorted(name for name in archive.namelist() if "/" not in name and name.lower().endswith(".json"))
+
+
+def count_bundle_entries(path: str | Path) -> int:
+    """Number of JSON files in the root of a ZIP archive that load_zip has read, broken ones included."""
+    with zipfile.ZipFile(path) as archive:
+        return len(_bundle_names(archive))
+
+
 def load_zip(path: str | Path) -> dict[str, dict[str, Any]]:
     """Read all bundles from the JSON files in the root of a ZIP archive.
 
@@ -66,7 +77,7 @@ def load_zip(path: str | Path) -> dict[str, dict[str, Any]]:
         raise InvalidBundleError(f"{path} is not a ZIP file") from e
 
     with archive:
-        names = sorted(name for name in archive.namelist() if "/" not in name and name.lower().endswith(".json"))
+        names = _bundle_names(archive)
         if not names:
             raise InvalidBundleError(f"{path} contains no JSON files")
         duplicates = [name for name, count in Counter(names).items() if count > 1]
