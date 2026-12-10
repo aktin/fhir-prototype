@@ -87,7 +87,7 @@ ENCOUNTER_IDE = encounter_ide(SETTINGS, "E-76544333")
 
 
 def _bundle_min():
-    """Frames and facts of bundle_min.json as the pipeline builds them: 51 facts, 10 unmapped."""
+    """Frames and facts of bundle_min.json as the pipeline builds them: 51 facts with 10 modifier rows, 10 unmapped."""
     index = BundleIndex(json.loads((FIXTURES / "bundle_min.json").read_text(encoding="utf-8")))
     return parse_dates(bundle_to_frames(index)), build_facts(index, load_mapping())
 
@@ -108,7 +108,7 @@ def test_i2b2_importer_writes_all_facts_of_bundle(db):
     encounter_num = find_encounter_num(db, ENCOUNTER_IDE)
     facts = _facts(db, encounter_num)
     # The 10 unmapped rows are not written.
-    assert len(facts) == 51
+    assert len(facts) == 61
     assert {fact[0] for fact in facts} == {patient_num}
 
 
@@ -116,7 +116,8 @@ def test_i2b2_importer_writes_fact_values(db):
     frames, result = _bundle_min()
     I2b2Importer(db, SETTINGS).write("bundle_min.json", frames, result)
     facts = _facts(db, find_encounter_num(db, ENCOUNTER_IDE))
-    rass = next(fact for fact in facts if fact[10] == "icu-rass-8e8c3cbd8f5b")
+    # The row of the fact, not one of its modifier rows.
+    rass = next(fact for fact in facts if fact[10] == "icu-rass-8e8c3cbd8f5b" and fact[4] == "@")
     # 13:30 UTC is 15:30 local summer time. No unit and no end date are NULL, not "NaN".
     assert rass[1:11] == (
         "SNOMED:1345050000",
@@ -160,14 +161,14 @@ def test_i2b2_importer_writes_nothing_of_bundle_if_a_fact_fails(db):
 def test_i2b2_importer_counts_new_patients_and_written_facts(db):
     importer = I2b2Importer(db, SETTINGS)
     importer.write("bundle_min.json", *_bundle_min())
-    assert (importer.new_patients, importer.facts_written) == (1, 51)
+    assert (importer.new_patients, importer.facts_written) == (1, 61)
 
 
 def test_i2b2_importer_does_not_count_existing_patient(db):
     create_patient(db, PATIENT_IDE)
     importer = I2b2Importer(db, SETTINGS)
     importer.write("bundle_min.json", *_bundle_min())
-    assert (importer.new_patients, importer.facts_written) == (0, 51)
+    assert (importer.new_patients, importer.facts_written) == (0, 61)
 
 
 def test_i2b2_importer_counts_nothing_of_failed_bundle(db):
@@ -187,4 +188,4 @@ def test_csv_importer_has_no_summary(tmp_path):
 def test_i2b2_importer_summary_shows_new_patients_and_written_facts(db):
     importer = I2b2Importer(db, SETTINGS)
     importer.write("bundle_min.json", *_bundle_min())
-    assert importer.summary() == {"New patients": 1, "Facts written": 51}
+    assert importer.summary() == {"New patients": 1, "Facts written": 61}
