@@ -87,7 +87,7 @@ uv run fhir-import --help
 
 Warnings about skipped bundles are printed to the terminal. The exit code is 0
 on success, 2 if the ZIP file or the `.env` file is missing or invalid, and 1 if
-no bundle could be imported or the database cannot be reached.
+no bundle could be imported or a database error occurs.
 
 The command does not validate the bundles yet. An encounter that was imported
 before cannot be imported again yet (#21): the command stops with a key error
