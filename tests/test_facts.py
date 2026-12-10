@@ -12,6 +12,7 @@ from fhir_prototype.facts import (
     _profile,
     _resolve,
     _row,
+    _rule_rows,
     _split,
     build_facts,
 )
@@ -488,3 +489,59 @@ def test_resolve_returns_none_when_expression_finds_nothing():
 
     assert _resolve(make_observation(), "@valueInteger") is None
     assert _resolve(make_observation(), expression) is None
+
+
+# The RASS rule of the new mapping format, as in issue #52.
+RASS_RULE = {
+    "concept": {
+        "concept_cd": "SNOMED:1345050000",
+        "valtype_cd": "N",
+        "nval_num": "@valueCodeableConcept.text",
+        "start_date": "@effectivePeriod.start | effectiveDateTime",
+        "end_date": "@effectivePeriod.end",
+    },
+    "modifiers": {
+        "fhirVersion": {"valtype_cd": "T", "tval_char": "4.0.1"},
+        "answerCode": {
+            "valtype_cd": "T",
+            "tval_char": "@'LOINC:' + valueCodeableConcept.coding.where(system = 'http://loinc.org').code",
+        },
+        "codeVersion": {
+            "valtype_cd": "T",
+            "tval_char": "@code.coding.where(system = 'http://snomed.info/sct').version",
+        },
+    },
+}
+SNOMED_VERSION = "http://snomed.info/sct/900000000000207008/version/20241101"
+
+
+def _rass_of_bundle_max_1():
+    index = BundleIndex(load_bundle(FIXTURES / "bundle_max_1.json"))
+    rass = next(resource for resource in index.of_type("Observation") if resource["id"] == "icu-rass-01ffe83fe423")
+    return rass, index
+
+
+def test_rule_rows_build_concept_row_and_one_row_per_modifier():
+    rass, index = _rass_of_bundle_max_1()
+
+    rows = _rule_rows(rass, index, RASS_RULE)
+
+    assert [(row["modifier_cd"], row["valtype_cd"], row["tval_char"], row["nval_num"]) for row in rows] == [
+        ("@", "N", None, "-4"),
+        ("fhirVersion", "T", "4.0.1", None),
+        ("answerCode", "T", "LOINC:LA33966-5", None),
+        ("codeVersion", "T", SNOMED_VERSION, None),
+    ]
+    # Modifier rows belong to the fact: same resource, concept and start, so they get its instance_num (#20).
+    assert {(row["resource_id"], row["concept_cd"], row["start_date"]) for row in rows} == {
+        ("icu-rass-01ffe83fe423", "SNOMED:1345050000", "2024-01-15T09:00:00+01:00")
+    }
+
+
+def test_rule_rows_leave_out_modifier_without_value():
+    rass, index = _rass_of_bundle_max_1()
+    del rass["valueCodeableConcept"]["coding"]
+
+    rows = _rule_rows(rass, index, RASS_RULE)
+
+    assert [row["modifier_cd"] for row in rows] == ["@", "fhirVersion", "codeVersion"]
