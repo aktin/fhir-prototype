@@ -80,6 +80,44 @@ def _row(resource: Resource, index: BundleIndex, rule: dict) -> dict:
     }
 
 
+def _rule_rows(resource: Resource, index: BundleIndex, rule: dict) -> list[dict]:
+    """Translate one resource into the row of its concept and one row per modifier with a value.
+
+    A modifier row has the resource, concept and start of its fact, so it gets the instance_num of the fact.
+    """
+    concept = rule["concept"]
+    fact = {
+        "resource_type": resource["resourceType"],
+        "resource_id": resource["id"],
+        "patient_id": index.resolve(resource["subject"]["reference"])["id"],
+        "encounter_id": index.resolve(resource["encounter"]["reference"])["id"],
+        "concept_cd": concept["concept_cd"],
+        "modifier_cd": "@",
+        "start_date": _resolve(resource, concept.get("start_date")),
+        "end_date": _resolve(resource, concept.get("end_date")),
+        "valtype_cd": concept.get("valtype_cd"),
+        "tval_char": _resolve(resource, concept.get("tval_char")),
+        "nval_num": _resolve(resource, concept.get("nval_num")),
+        "units_cd": _resolve(resource, concept.get("units_cd")),
+        "expected_unit": concept.get("expected_unit"),
+    }
+    rows = [fact]
+    for name, modifier in rule.get("modifiers", {}).items():
+        row = {
+            **fact,
+            "modifier_cd": name,
+            "valtype_cd": modifier.get("valtype_cd"),
+            "tval_char": _resolve(resource, modifier.get("tval_char")),
+            "nval_num": _resolve(resource, modifier.get("nval_num")),
+            "units_cd": _resolve(resource, modifier.get("units_cd")),
+            "expected_unit": None,
+        }
+        # A modifier whose expression finds nothing is left out.
+        if row["tval_char"] is not None or row["nval_num"] is not None:
+            rows.append(row)
+    return rows
+
+
 def _alt_code_facts(facts: pd.DataFrame) -> pd.DataFrame:
     """Return one modifier row per alternative code of each fact, without the value of the fact."""
     rows = facts.explode("alt_codes").dropna(subset="alt_codes")
