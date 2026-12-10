@@ -72,6 +72,28 @@ the ZIP (for example `output/bundle_min/`) with four files:
 
 Bundles that cannot be processed are skipped with a warning.
 
+### Import into the DWH
+
+`fhir-import` imports all bundles of a ZIP file into `observation_fact` of the
+DWH. It creates the patients and encounters that are not there yet. The database
+and the pseudonymization settings come from a `.env` file (see `.env.example`
+and [Test database](#test-database)):
+
+```bash
+uv run fhir-import delivery.zip                    # uses .env of the current folder
+uv run fhir-import delivery.zip --env other.env    # uses another settings file
+uv run fhir-import --help
+```
+
+Warnings about skipped bundles are printed to the terminal. The exit code is 0
+on success, 2 if the ZIP file or the `.env` file is missing or invalid, and 1 if
+no bundle could be imported or a database error occurs.
+
+The command does not validate the bundles yet. An encounter that was imported
+before cannot be imported again yet (#21): the command stops with a key error
+(`UniqueViolation`). The bundles imported before it stay in the database, the
+failed bundle is rolled back.
+
 ## Offline validation
 
 The HL7 FHIR validator checks resources against their profiles on the local machine.
