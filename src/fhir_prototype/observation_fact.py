@@ -2,8 +2,10 @@ from datetime import datetime
 
 import pandas as pd
 
-# One provider_id for all facts of this import, so that #21 can find them again (see decisions.md).
+# No provider is known for the facts of this import (see decisions.md).
 PROVIDER_ID = "@"
+# One code for all facts of this import, so that a reimport of an encounter finds them again (#21).
+SOURCESYSTEM_CD = "FHIR"
 # The date columns of observation_fact are timestamp without time zone and hold local time.
 TIME_ZONE = "Europe/Berlin"
 
@@ -68,8 +70,7 @@ def to_observation_facts(
         provider_id=PROVIDER_ID,
         start_date=_local(facts["start_date"].fillna(encounter_starts)),
         end_date=_local(facts["end_date"]),
-        # The FHIR resource id, a temporary decision of #20.
-        sourcesystem_cd=facts["resource_id"],
+        sourcesystem_cd=SOURCESYSTEM_CD,
         import_date=imported,
         update_date=imported,
         download_date=imported,
