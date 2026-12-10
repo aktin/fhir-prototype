@@ -28,7 +28,7 @@ def main(
     """Import the FHIR bundles of a ZIP file into the AKTIN DWH and return the exit code.
 
     Wrong arguments, a missing ZIP file and a missing or invalid .env file end the program with exit code 2,
-    before the database is opened. If no bundle of the ZIP file could be imported or the database cannot be reached, the exit code is 1.
+    before the database is opened. If no bundle of the ZIP file could be imported or a database error occurs, the exit code is 1.
     """
     parser = argparse.ArgumentParser(
         prog="fhir-import", description="Import the FHIR bundles of a ZIP file into the AKTIN DWH."
@@ -55,6 +55,6 @@ def main(
         print(f"error: {error}", file=sys.stderr)
         return 1
     except psycopg.OperationalError as error:
-        print(f"error: cannot connect to the database: {error}", file=sys.stderr)
+        print(f"error: database error: {error}", file=sys.stderr)
         return 1
     return 0
