@@ -72,6 +72,8 @@ class I2b2Importer(Importer):
         patients = frames.patients
         encounters = frames.encounters
         new_patients = 0
+        new_encounters = 0
+        updated_encounters = 0
         with self._conn.transaction():
             patient_ides = {}
             patient_nums = {}
@@ -91,10 +93,10 @@ class I2b2Importer(Importer):
                 encounter_num = find_encounter_num(self._conn, ide)
                 if encounter_num is None:
                     encounter_num = create_encounter(self._conn, ide, patient_ides[patient_id])
-                    self.new_encounters += 1
+                    new_encounters += 1
                 else:
                     self._conn.execute(DELETE_FACTS, (encounter_num, SOURCESYSTEM_CD))
-                    self.updated_encounters += 1
+                    updated_encounters += 1
                 encounter_nums[encounter_id] = encounter_num
             rows = to_observation_facts(result.facts, encounters, patient_nums, encounter_nums, datetime.now(UTC))
             # psycopg would write NaN into numeric and cannot write NaT: both become NULL.
@@ -104,6 +106,8 @@ class I2b2Importer(Importer):
         # Only after the commit: a rolled back bundle adds nothing.
         self.new_patients += new_patients
         self.facts_written += len(records)
+        self.new_encounters += new_encounters
+        self.updated_encounters += updated_encounters
 
     def summary(self) -> dict[str, int]:
         return {"New patients": self.new_patients, "Facts written": self.facts_written}
