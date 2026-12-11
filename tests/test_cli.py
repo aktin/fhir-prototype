@@ -1,11 +1,17 @@
 import json
+from collections.abc import Iterator
 from contextlib import contextmanager
+from pathlib import Path
+from typing import Never
 
 import psycopg
 import pytest
 
 from fhir_prototype import cli
+from fhir_prototype.facts import MappingResult
+from fhir_prototype.frames import BundleFrames
 from fhir_prototype.importer import Importer
+from fhir_prototype.settings import Settings
 from helpers import ENCOUNTER, PATIENT, make_bundle, make_observation, write_zip
 
 ENV = """\
@@ -22,51 +28,53 @@ cda.encounter.root.preset=1.2.276.0.76.3.87686
 class FakeImporter(Importer):
   """Records the settings it was opened with and the bundles it got, instead of writing to the database."""
 
-  def __init__(self):
-    self.settings = None
-    self.names = []
+  def __init__(self) -> None:
+    self.settings: Settings | None = None
+    self.names: list[str] = []
 
   @contextmanager
-  def open(self, settings):
+  def open(self, settings: Settings) -> Iterator[FakeImporter]:
     self.settings = settings
     yield self
 
-  def write(self, name, frames, result):
+  def write(self, name: str, frames: BundleFrames, result: MappingResult) -> None:
     self.names.append(name)
 
 
 @pytest.fixture
-def importer():
+def importer() -> FakeImporter:
   return FakeImporter()
 
 
 @pytest.fixture
-def delivery(tmp_path):
+def delivery(tmp_path: Path) -> Path:
   bundle = json.dumps(make_bundle(PATIENT, ENCOUNTER, make_observation()))
   return write_zip(tmp_path / "delivery.zip", {"bundle_1.json": bundle, "bundle_2.json": bundle})
 
 
 @pytest.fixture
-def env(tmp_path):
+def env(tmp_path: Path) -> Path:
   path = tmp_path / "local.env"
   path.write_text(ENV, encoding="utf-8")
   return path
 
 
-def test_main_imports_all_bundles_of_zip(delivery, env, importer):
+def test_main_imports_all_bundles_of_zip(delivery: Path, env: Path, importer: FakeImporter) -> None:
   assert cli.main([str(delivery), "--env", str(env)], open_importer=importer.open) == 0
   assert importer.names == ["bundle_1.json", "bundle_2.json"]
+  assert importer.settings is not None
   assert importer.settings.username == "i2b2crcdata"
 
 
-def test_main_reads_env_of_current_directory_by_default(delivery, env, importer, monkeypatch):
+def test_main_reads_env_of_current_directory_by_default(delivery: Path, env: Path, importer: FakeImporter, monkeypatch: pytest.MonkeyPatch) -> None:
   env.rename(env.parent / ".env")
   monkeypatch.chdir(env.parent)
   assert cli.main([str(delivery)], open_importer=importer.open) == 0
+  assert importer.settings is not None
   assert importer.settings.username == "i2b2crcdata"
 
 
-def test_main_rejects_missing_zip(tmp_path, env, importer, capsys):
+def test_main_rejects_missing_zip(tmp_path: Path, env: Path, importer: FakeImporter, capsys: pytest.CaptureFixture[str]) -> None:
   missing = tmp_path / "missing.zip"
   with pytest.raises(SystemExit) as exit_info:
     cli.main([str(missing), "--env", str(env)], open_importer=importer.open)
@@ -76,7 +84,7 @@ def test_main_rejects_missing_zip(tmp_path, env, importer, capsys):
   assert importer.settings is None
 
 
-def test_main_rejects_missing_env(tmp_path, delivery, importer, capsys):
+def test_main_rejects_missing_env(tmp_path: Path, delivery: Path, importer: FakeImporter, capsys: pytest.CaptureFixture[str]) -> None:
   missing = tmp_path / "missing.env"
   with pytest.raises(SystemExit) as exit_info:
     cli.main([str(delivery), "--env", str(missing)], open_importer=importer.open)
@@ -85,7 +93,7 @@ def test_main_rejects_missing_env(tmp_path, delivery, importer, capsys):
   assert importer.settings is None
 
 
-def test_main_rejects_invalid_env(delivery, env, importer, capsys):
+def test_main_rejects_invalid_env(delivery: Path, env: Path, importer: FakeImporter, capsys: pytest.CaptureFixture[str]) -> None:
   env.write_text(ENV.replace("username=i2b2crcdata\n", ""), encoding="utf-8")
   with pytest.raises(SystemExit) as exit_info:
     cli.main([str(delivery), "--env", str(env)], open_importer=importer.open)
@@ -94,14 +102,14 @@ def test_main_rejects_invalid_env(delivery, env, importer, capsys):
   assert importer.settings is None
 
 
-def test_main_fails_if_no_bundle_could_be_imported(tmp_path, env, importer, capsys):
+def test_main_fails_if_no_bundle_could_be_imported(tmp_path: Path, env: Path, importer: FakeImporter, capsys: pytest.CaptureFixture[str]) -> None:
   broken = write_zip(tmp_path / "broken.zip", {"bundle_1.json": "{not json"})
   assert cli.main([str(broken), "--env", str(env)], open_importer=importer.open) == 1
   # load_zip or run names the ZIP file in the message, depending on where the import stops.
   assert f"error: {broken}" in capsys.readouterr().err
 
 
-def test_main_shows_help(capsys):
+def test_main_shows_help(capsys: pytest.CaptureFixture[str]) -> None:
   with pytest.raises(SystemExit) as exit_info:
     cli.main(["--help"])
   assert exit_info.value.code == 0
@@ -110,9 +118,9 @@ def test_main_shows_help(capsys):
   assert "--env" in help_text
 
 
-def test_main_fails_if_database_cannot_be_reached(delivery, env, capsys):
+def test_main_fails_if_database_cannot_be_reached(delivery: Path, env: Path, capsys: pytest.CaptureFixture[str]) -> None:
   @contextmanager
-  def unreachable(settings):
+  def unreachable(settings: Settings) -> Iterator[Importer]:
     raise psycopg.OperationalError("connection refused")
     yield
 
@@ -123,11 +131,13 @@ def test_main_fails_if_database_cannot_be_reached(delivery, env, capsys):
   assert captured.out == ""
 
 
-def test_main_fails_if_connection_is_lost_during_import(delivery, env, importer, capsys):
-  def lose_connection(name, frames, result):
+def test_main_fails_if_connection_is_lost_during_import(
+  delivery: Path, env: Path, importer: FakeImporter, capsys: pytest.CaptureFixture[str], monkeypatch: pytest.MonkeyPatch
+) -> None:
+  def lose_connection(name: str, frames: BundleFrames, result: MappingResult) -> Never:
     raise psycopg.OperationalError("the connection is lost")
 
-  importer.write = lose_connection
+  monkeypatch.setattr(importer, "write", lose_connection)
   assert cli.main([str(delivery), "--env", str(env)], open_importer=importer.open) == 1
   err = capsys.readouterr().err
   assert "error: database error: the connection is lost" in err
@@ -135,28 +145,32 @@ def test_main_fails_if_connection_is_lost_during_import(delivery, env, importer,
   assert "cannot connect" not in err
 
 
-def test_main_prints_summary_of_import(delivery, env, importer, capsys):
+def test_main_prints_summary_of_import(delivery: Path, env: Path, importer: FakeImporter, capsys: pytest.CaptureFixture[str]) -> None:
   assert cli.main([str(delivery), "--env", str(env)], open_importer=importer.open) == 0
   # The observation of the test bundle has no mapping, so each bundle has one unmapped row.
   assert capsys.readouterr().out == ("Bundles in ZIP: 2\nBundles imported: 2\nBundles skipped: 0\nInvalid resources removed: 0\nUnmapped rows: 2\n")
 
 
-def test_main_prints_numbers_of_importer_after_summary(delivery, env, importer, capsys):
-  importer.summary = lambda: {"New patients": 1, "Facts written": 51}
+def test_main_prints_numbers_of_importer_after_summary(
+  delivery: Path, env: Path, importer: FakeImporter, capsys: pytest.CaptureFixture[str], monkeypatch: pytest.MonkeyPatch
+) -> None:
+  monkeypatch.setattr(importer, "summary", lambda: {"New patients": 1, "Facts written": 51})
   assert cli.main([str(delivery), "--env", str(env)], open_importer=importer.open) == 0
   assert capsys.readouterr().out.endswith("Unmapped rows: 2\nNew patients: 1\nFacts written: 51\n")
 
 
-def test_main_prints_numbers_of_importer_on_database_error(delivery, env, importer, capsys):
-  written = []
+def test_main_prints_numbers_of_importer_on_database_error(
+  delivery: Path, env: Path, importer: FakeImporter, capsys: pytest.CaptureFixture[str], monkeypatch: pytest.MonkeyPatch
+) -> None:
+  written: list[str] = []
 
-  def fail_on_second_bundle(name, frames, result):
+  def fail_on_second_bundle(name: str, frames: BundleFrames, result: MappingResult) -> None:
     if written:
       raise psycopg.OperationalError("the connection is lost")
     written.append(name)
 
-  importer.write = fail_on_second_bundle
-  importer.summary = lambda: {"Facts written": len(written)}
+  monkeypatch.setattr(importer, "write", fail_on_second_bundle)
+  monkeypatch.setattr(importer, "summary", lambda: {"Facts written": len(written)})
   assert cli.main([str(delivery), "--env", str(env)], open_importer=importer.open) == 1
   captured = capsys.readouterr()
   assert "error: database error: the connection is lost" in captured.err

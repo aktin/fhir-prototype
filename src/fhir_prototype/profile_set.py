@@ -3,6 +3,7 @@ import re
 from collections import deque
 from collections.abc import Iterator
 from pathlib import Path
+from typing import Any
 
 from fhir_prototype.mapping import load_mapping
 
@@ -21,7 +22,7 @@ VALIDATOR_PACKAGES = [
 ]
 
 
-def _references(resource: dict) -> set[str]:
+def _references(resource: dict[str, Any]) -> set[str]:
   found: set[str] = set()
   if resource.get("baseDefinition"):
     found.add(resource["baseDefinition"])
@@ -39,9 +40,9 @@ def _references(resource: dict) -> set[str]:
   return {url.split("|")[0] for url in found}
 
 
-def collect(roots: list[str], source: dict[str, dict], known: set[str]) -> tuple[dict[str, dict], list[str]]:
+def collect(roots: list[str], source: dict[str, dict[str, Any]], known: set[str]) -> tuple[dict[str, dict[str, Any]], list[str]]:
   """Return (collected resources by URL, URLs not found in source or known)."""
-  collected: dict[str, dict] = {}
+  collected: dict[str, dict[str, Any]] = {}
   missing: list[str] = []
   todo = deque(roots)
   seen: set[str] = set()
@@ -94,7 +95,7 @@ def _resolve(packages_dir: Path, name: str, version: str) -> str | None:
   return f"{name}#{latest}"
 
 
-def _package_resources(packages_dir: Path, package_ids: list[str]) -> Iterator[dict]:
+def _package_resources(packages_dir: Path, package_ids: list[str]) -> Iterator[dict[str, Any]]:
   """Yield the resources of the packages one by one, in package order."""
   for package_id in package_ids:
     for path in sorted((packages_dir / package_id / "package").glob("*.json")):
@@ -102,9 +103,9 @@ def _package_resources(packages_dir: Path, package_ids: list[str]) -> Iterator[d
         yield json.loads(path.read_text(encoding="utf-8"))
 
 
-def load_resources(packages_dir: Path, package_ids: list[str]) -> dict[str, dict]:
+def load_resources(packages_dir: Path, package_ids: list[str]) -> dict[str, dict[str, Any]]:
   """Index the resources of the packages by URL, the first package wins."""
-  resources: dict[str, dict] = {}
+  resources: dict[str, dict[str, Any]] = {}
   for resource in _package_resources(packages_dir, package_ids):
     url = resource.get("url")
     if url:
@@ -117,9 +118,9 @@ def load_urls(packages_dir: Path, package_ids: list[str]) -> set[str]:
   return {resource["url"] for resource in _package_resources(packages_dir, package_ids) if resource.get("url")}
 
 
-def write_profiles(collected: dict[str, dict], out_dir: Path) -> None:
+def write_profiles(collected: dict[str, dict[str, Any]], out_dir: Path) -> None:
   """Replace the JSON files in out_dir with the collected resources."""
-  files: dict[str, dict] = {}
+  files: dict[str, dict[str, Any]] = {}
   for url, resource in collected.items():
     name = f"{resource['resourceType']}-{resource['id']}.json"
     if name in files:

@@ -12,7 +12,7 @@ from fhir_prototype.frames import (
 from helpers import BASE, FIXTURES, PATIENT, make_bundle, make_encounter
 
 
-def test_patients_frame_has_one_row_per_patient():
+def test_patients_frame_has_one_row_per_patient() -> None:
   patient = {
     "resourceType": "Patient",
     "id": "p1",
@@ -35,7 +35,7 @@ def test_patients_frame_has_one_row_per_patient():
   ]
 
 
-def test_patients_frame_fills_missing_fields_with_none():
+def test_patients_frame_fills_missing_fields_with_none() -> None:
   index = BundleIndex(make_bundle({"resourceType": "Patient", "id": "p1"}))
 
   df = patients_frame(index)
@@ -45,7 +45,7 @@ def test_patients_frame_fills_missing_fields_with_none():
   assert row["gender"] is None
 
 
-def test_patients_frame_without_patients_still_has_columns():
+def test_patients_frame_without_patients_still_has_columns() -> None:
   index = BundleIndex(make_bundle({"resourceType": "Observation", "id": "o1"}))
 
   df = patients_frame(index)
@@ -54,7 +54,7 @@ def test_patients_frame_without_patients_still_has_columns():
   assert list(df.columns) == PATIENT_COLUMNS
 
 
-def test_patients_frame_from_min_bundle():
+def test_patients_frame_from_min_bundle() -> None:
   index = BundleIndex(load_bundle(FIXTURES / "bundle_min.json"))
 
   df = patients_frame(index)
@@ -63,7 +63,7 @@ def test_patients_frame_from_min_bundle():
   assert df.iloc[0]["identifier_value"] == "P-0987665"
 
 
-def test_encounters_frame_has_one_row_per_encounter():
+def test_encounters_frame_has_one_row_per_encounter() -> None:
   index = BundleIndex(make_bundle(PATIENT, make_encounter()))
 
   df = encounters_frame(index)
@@ -82,7 +82,7 @@ def test_encounters_frame_has_one_row_per_encounter():
   ]
 
 
-def test_encounters_frame_allows_open_period():
+def test_encounters_frame_allows_open_period() -> None:
   encounter = make_encounter(status="in-progress", period={"start": "2024-06-03T14:30:00+02:00"})
   index = BundleIndex(make_bundle(PATIENT, encounter))
 
@@ -91,7 +91,7 @@ def test_encounters_frame_allows_open_period():
   assert df.iloc[0]["end"] is None
 
 
-def test_encounters_frame_fails_on_unknown_subject():
+def test_encounters_frame_fails_on_unknown_subject() -> None:
   encounter = make_encounter(subject={"reference": f"{BASE}/Patient/ghost"})
   index = BundleIndex(make_bundle(PATIENT, encounter))
 
@@ -99,7 +99,7 @@ def test_encounters_frame_fails_on_unknown_subject():
     encounters_frame(index)
 
 
-def test_encounters_frame_without_encounters_still_has_columns():
+def test_encounters_frame_without_encounters_still_has_columns() -> None:
   index = BundleIndex(make_bundle(PATIENT))
 
   df = encounters_frame(index)
@@ -115,7 +115,7 @@ def test_encounters_frame_without_encounters_still_has_columns():
     ("bundle_max_1.json", "2024-01-19T12:00:00+01:00"),
   ],
 )
-def test_encounters_frame_from_fixtures(fixture, expected_end):
+def test_encounters_frame_from_fixtures(fixture: str, expected_end: str | None) -> None:
   index = BundleIndex(load_bundle(FIXTURES / fixture))
 
   df = encounters_frame(index)
@@ -124,7 +124,7 @@ def test_encounters_frame_from_fixtures(fixture, expected_end):
   assert df.iloc[0]["end"] == expected_end
 
 
-def test_bundle_to_frames_builds_patient_and_encounter_tables():
+def test_bundle_to_frames_builds_patient_and_encounter_tables() -> None:
   index = BundleIndex(load_bundle(FIXTURES / "bundle_max_1.json"))
 
   frames = bundle_to_frames(index)

@@ -5,7 +5,7 @@ import pandas as pd
 from fhir_prototype.frames import BundleFrames
 
 
-def to_datetime(df: pd.DataFrame, columns: list[str], *, utc=True) -> pd.DataFrame:
+def to_datetime(df: pd.DataFrame, columns: list[str], *, utc: bool = True) -> pd.DataFrame:
   result = df.copy()
   for column in columns:
     result[column] = pd.to_datetime(result[column], utc=utc)
