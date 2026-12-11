@@ -68,7 +68,7 @@ the ZIP (for example `output/bundle_min/`) with four files:
 | `patients.csv`   | one row per patient in the bundle                                  |
 | `encounters.csv` | one row per encounter in the bundle                                |
 | `facts.csv`      | rows that have an i2b2 concept and can be imported                 |
-| `unmapped.csv`   | rows without a concept in the mapping table, they are not imported |
+| `unmapped.csv`   | resources that are not imported, with the reason, see [Rejected resources](#rejected-resources) |
 
 Bundles that cannot be processed are skipped with a warning. This includes JSON
 files larger than 100 MB when uncompressed. A ZIP with two JSON files of the same
@@ -341,7 +341,7 @@ GitHub asks the code owners in `.github/CODEOWNERS` for a review of every pull r
 | --- | --- |
 | uv | Package and environment manager, single lockfile |
 | ruff | Owns linting and formatting |
-| mypy | Type checks `src` |
+| mypy | Type checks `src` and `tests` in strict mode |
 | pytest + coverage | Unit tests with a coverage report |
 | Pinned Python | Interpreter version fixed in `.python-version`, floor in `requires-python` |
 | lefthook | All hooks come from [aktin-github-scripts](https://github.com/aktin/aktin-github-scripts#git-hooks), see `lefthook.yml`. pre-commit formats and lints staged Python files, scans for secrets with gitleaks, lints staged workflows, Dockerfiles and shell scripts and rejects data files and large files, commit-msg enforces Conventional Commits and rejects oversized commits, pre-push runs `uv run mypy`, `uv run pytest` and `uv build` |
