@@ -1,5 +1,6 @@
 import json
 from pathlib import Path
+from typing import Any
 
 import pytest
 
@@ -10,7 +11,7 @@ EXTENSION = "http://hl7.org/fhir/StructureDefinition/Extension"
 BASE = "http://example.org/StructureDefinition/"
 
 
-def make_profile(name: str, parent: str = OBSERVATION, elements: list[dict] | None = None) -> dict:
+def make_profile(name: str, parent: str = OBSERVATION, elements: list[dict[str, Any]] | None = None) -> dict[str, Any]:
   return {
     "resourceType": "StructureDefinition",
     "url": BASE + name,
@@ -19,7 +20,7 @@ def make_profile(name: str, parent: str = OBSERVATION, elements: list[dict] | No
   }
 
 
-def test_collect_follows_parent_profile():
+def test_collect_follows_parent_profile() -> None:
   parent = make_profile("score")
   child = make_profile("score-rass", parent=parent["url"])
   source = {r["url"]: r for r in (parent, child)}
@@ -30,7 +31,7 @@ def test_collect_follows_parent_profile():
   assert missing == []
 
 
-def test_collect_follows_extension():
+def test_collect_follows_extension() -> None:
   extension = make_profile("ext-device", parent=EXTENSION)
   profile = make_profile(
     "score-rass",
@@ -50,9 +51,9 @@ def test_collect_follows_extension():
   assert missing == []
 
 
-def test_collect_follows_value_set_binding():
-  code_system = {"resourceType": "CodeSystem", "url": "http://example.org/CodeSystem/rass"}
-  value_set = {
+def test_collect_follows_value_set_binding() -> None:
+  code_system: dict[str, Any] = {"resourceType": "CodeSystem", "url": "http://example.org/CodeSystem/rass"}
+  value_set: dict[str, Any] = {
     "resourceType": "ValueSet",
     "url": "http://example.org/ValueSet/rass",
     "compose": {"include": [{"system": code_system["url"]}]},
@@ -74,7 +75,7 @@ def test_collect_follows_value_set_binding():
   assert missing == []
 
 
-def test_collect_reports_missing_profile():
+def test_collect_reports_missing_profile() -> None:
   profile = make_profile("score-rass")
   source = {profile["url"]: profile}
   old_peep = BASE + "vent-positiv-endexspiratorischer-druck"
@@ -92,7 +93,7 @@ def write_package(packages_dir: Path, name: str, version: str, dependencies: dic
   (package_dir / "package.json").write_text(json.dumps(manifest), encoding="utf-8")
 
 
-def test_package_tree_lists_dependencies_nearest_first(tmp_path):
+def test_package_tree_lists_dependencies_nearest_first(tmp_path: Path) -> None:
   write_package(tmp_path, "icu", "1.0.0", {"isik": "6.0.0", "base": "2.0.0"})
   write_package(tmp_path, "isik", "6.0.0", {"base": "1.0.0", "ti": "1.3.1"})
   write_package(tmp_path, "base", "2.0.0", {})
@@ -104,7 +105,7 @@ def test_package_tree_lists_dependencies_nearest_first(tmp_path):
   assert tree == ["icu#1.0.0", "isik#6.0.0", "base#2.0.0", "base#1.0.0", "ti#1.3.1"]
 
 
-def test_package_tree_skips_fhir_core(tmp_path):
+def test_package_tree_skips_fhir_core(tmp_path: Path) -> None:
   write_package(tmp_path, "icu", "1.0.0", {"hl7.fhir.r4.core": "4.0.1", "backport": "1.1.0"})
   write_package(tmp_path, "backport", "1.1.0", {"hl7.fhir.r4.core": "4.0.0"})
 
@@ -113,7 +114,7 @@ def test_package_tree_skips_fhir_core(tmp_path):
   assert tree == ["icu#1.0.0", "backport#1.1.0"]
 
 
-def test_package_tree_resolves_patch_wildcard_to_latest_cached(tmp_path):
+def test_package_tree_resolves_patch_wildcard_to_latest_cached(tmp_path: Path) -> None:
   write_package(tmp_path, "icu", "1.0.0", {"base": "1.5.x"})
   write_package(tmp_path, "base", "1.5.4", {})
   write_package(tmp_path, "base", "1.5.10", {})
@@ -124,13 +125,13 @@ def test_package_tree_resolves_patch_wildcard_to_latest_cached(tmp_path):
   assert tree == ["icu#1.0.0", "base#1.5.10"]
 
 
-def write_resource(packages_dir: Path, package_id: str, file_name: str, resource: dict) -> None:
+def write_resource(packages_dir: Path, package_id: str, file_name: str, resource: dict[str, Any]) -> None:
   path = packages_dir / package_id / "package" / file_name
   path.parent.mkdir(parents=True, exist_ok=True)
   path.write_text(json.dumps(resource), encoding="utf-8")
 
 
-def test_load_resources_indexes_by_url_nearest_package_first(tmp_path):
+def test_load_resources_indexes_by_url_nearest_package_first(tmp_path: Path) -> None:
   url = BASE + "score"
   write_resource(tmp_path, "icu#1.0.0", "StructureDefinition-score.json", make_profile("score") | {"version": "1"})
   write_resource(tmp_path, "base#1.0.0", "StructureDefinition-score.json", make_profile("score") | {"version": "0"})
@@ -144,7 +145,7 @@ def test_load_resources_indexes_by_url_nearest_package_first(tmp_path):
   assert resources[url]["version"] == "1"
 
 
-def test_load_urls_returns_only_urls(tmp_path):
+def test_load_urls_returns_only_urls(tmp_path: Path) -> None:
   write_resource(tmp_path, "core#1.0.0", "StructureDefinition-score.json", make_profile("score"))
   write_resource(tmp_path, "core#1.0.0", "package.json", {"name": "core", "url": "http://example.org/ig"})
   write_resource(tmp_path, "core#1.0.0", "Bundle-no-url.json", {"resourceType": "Bundle"})
@@ -155,7 +156,7 @@ def test_load_urls_returns_only_urls(tmp_path):
   assert urls == {BASE + "score", BASE + "x"}
 
 
-def test_write_profiles_replaces_folder_content(tmp_path):
+def test_write_profiles_replaces_folder_content(tmp_path: Path) -> None:
   out_dir = tmp_path / "profiles"
   out_dir.mkdir()
   (out_dir / "StructureDefinition-old.json").write_text("{}", encoding="utf-8")
@@ -167,7 +168,7 @@ def test_write_profiles_replaces_folder_content(tmp_path):
   assert json.loads((out_dir / "StructureDefinition-score.json").read_text(encoding="utf-8")) == profile
 
 
-def test_write_profiles_rejects_duplicate_file_names(tmp_path):
+def test_write_profiles_rejects_duplicate_file_names(tmp_path: Path) -> None:
   first = make_profile("score") | {"id": "score"}
   second = make_profile("other") | {"id": "score"}
 
@@ -175,7 +176,7 @@ def test_write_profiles_rejects_duplicate_file_names(tmp_path):
     write_profiles({first["url"]: first, second["url"]: second}, tmp_path)
 
 
-def test_build_writes_release_profiles_and_reports_missing(tmp_path):
+def test_build_writes_release_profiles_and_reports_missing(tmp_path: Path) -> None:
   packages_dir = tmp_path / "packages"
   out_dir = tmp_path / "profiles"
   core, terminology = "hl7.fhir.r4.core#4.0.1", "hl7.terminology.r4#6.2.0"
@@ -208,7 +209,7 @@ def test_build_writes_release_profiles_and_reports_missing(tmp_path):
   ]
 
 
-def test_package_tree_ignores_pre_releases_for_patch_wildcard(tmp_path):
+def test_package_tree_ignores_pre_releases_for_patch_wildcard(tmp_path: Path) -> None:
   write_package(tmp_path, "icu", "1.0.0", {"base": "1.5.x"})
   write_package(tmp_path, "base", "1.5.4", {})
   write_package(tmp_path, "base", "1.5.5-ballot.3", {})
@@ -218,7 +219,7 @@ def test_package_tree_ignores_pre_releases_for_patch_wildcard(tmp_path):
   assert tree == ["icu#1.0.0", "base#1.5.4"]
 
 
-def test_package_tree_reports_unmatched_patch_wildcard(tmp_path):
+def test_package_tree_reports_unmatched_patch_wildcard(tmp_path: Path) -> None:
   write_package(tmp_path, "icu", "1.0.0", {"base": "1.5.x"})
   write_package(tmp_path, "base", "1.6.0", {})
 

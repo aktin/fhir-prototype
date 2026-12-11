@@ -1,11 +1,11 @@
 import pytest
 
-from fhir_prototype.bundle_index import BundleIndex, UnresolvedReferenceError
+from fhir_prototype.bundle_index import BundleIndex, Resource, UnresolvedReferenceError
 from fhir_prototype.bundle_loader import InvalidBundleError, load_bundle
 from helpers import BASE, FIXTURES, make_bundle
 
 
-def test_of_type_returns_only_resources_of_that_type():
+def test_of_type_returns_only_resources_of_that_type() -> None:
   patient = {"resourceType": "Patient", "id": "p1"}
   obs1 = {"resourceType": "Observation", "id": "o1"}
   obs2 = {"resourceType": "Observation", "id": "o2"}
@@ -16,7 +16,7 @@ def test_of_type_returns_only_resources_of_that_type():
   assert result == [obs1, obs2]
 
 
-def test_of_type_returns_empty_list_for_missing_type():
+def test_of_type_returns_empty_list_for_missing_type() -> None:
   patient = {"resourceType": "Patient", "id": "p1"}
   index = BundleIndex(make_bundle(patient))
 
@@ -25,9 +25,9 @@ def test_of_type_returns_empty_list_for_missing_type():
   assert result == []
 
 
-def test_resolve_returns_referenced_resource():
+def test_resolve_returns_referenced_resource() -> None:
   patient = {"resourceType": "Patient", "id": "p1"}
-  obs = {
+  obs: Resource = {
     "resourceType": "Observation",
     "id": "o1",
     "subject": {"reference": f"{BASE}/Patient/p1"},
@@ -39,7 +39,7 @@ def test_resolve_returns_referenced_resource():
   assert result is patient
 
 
-def test_resolve_raises_for_unknown_reference():
+def test_resolve_raises_for_unknown_reference() -> None:
   index = BundleIndex(make_bundle({"resourceType": "Patient", "id": "p1"}))
   missing = f"{BASE}/Patient/does-not-exist"
 
@@ -47,7 +47,7 @@ def test_resolve_raises_for_unknown_reference():
     index.resolve(missing)
 
 
-def test_all_observation_references_resolve_in_max_bundle():
+def test_all_observation_references_resolve_in_max_bundle() -> None:
   index = BundleIndex(load_bundle(FIXTURES / "bundle_max_1.json"))
 
   for obs in index.of_type("Observation"):
@@ -57,7 +57,7 @@ def test_all_observation_references_resolve_in_max_bundle():
       assert index.resolve(obs["device"]["reference"])["resourceType"] == "DeviceMetric"
 
 
-def test_rejects_entry_without_full_url():
+def test_rejects_entry_without_full_url() -> None:
   bundle = make_bundle({"resourceType": "Patient", "id": "p1"}, {"resourceType": "Observation", "id": "o1"})
   del bundle["entry"][1]["fullUrl"]
 
@@ -65,7 +65,7 @@ def test_rejects_entry_without_full_url():
     BundleIndex(bundle)
 
 
-def test_rejects_entry_without_resource():
+def test_rejects_entry_without_resource() -> None:
   bundle = make_bundle({"resourceType": "Patient", "id": "p1"}, {"resourceType": "Observation", "id": "o1"})
   del bundle["entry"][1]["resource"]
 
@@ -73,7 +73,7 @@ def test_rejects_entry_without_resource():
     BundleIndex(bundle)
 
 
-def test_rejects_repeated_full_url():
+def test_rejects_repeated_full_url() -> None:
   first = {"resourceType": "Patient", "id": "p1", "gender": "female"}
   second = {"resourceType": "Patient", "id": "p1", "gender": "male"}
   bundle = make_bundle(first, second)

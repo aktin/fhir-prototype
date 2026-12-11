@@ -1,6 +1,6 @@
 import pytest
 
-from fhir_prototype.bundle_index import BundleIndex
+from fhir_prototype.bundle_index import BundleIndex, Resource
 from fhir_prototype.bundle_loader import load_bundle
 from fhir_prototype.facts import _profile, _resolve, _rule_of
 from fhir_prototype.mapping import load_mapping
@@ -16,11 +16,11 @@ WITHOUT_CONCEPT = {
 }
 
 
-def fact_resources(index):
+def fact_resources(index: BundleIndex) -> list[Resource]:
   return index.of_type("Observation") + index.of_type("Procedure")
 
 
-def test_load_mapping_returns_one_rule_per_profile():
+def test_load_mapping_returns_one_rule_per_profile() -> None:
   mapping = load_mapping()
 
   assert len(mapping) == 26
@@ -30,7 +30,7 @@ def test_load_mapping_returns_one_rule_per_profile():
     assert rule["concept"]["start_date"].startswith("@")
 
 
-def test_mapping_has_no_rule_for_profiles_without_concept():
+def test_mapping_has_no_rule_for_profiles_without_concept() -> None:
   assert not WITHOUT_CONCEPT & set(load_mapping())
 
 
@@ -41,12 +41,12 @@ def test_mapping_has_no_rule_for_profiles_without_concept():
     ("mii-pr-icu-score-visuelle-analogskala", ["fhirVersion", "altCode:SNOMED"]),
   ],
 )
-def test_mapping_gives_rass_and_vas_the_modifiers_of_the_team_example(profile, modifiers):
+def test_mapping_gives_rass_and_vas_the_modifiers_of_the_team_example(profile: str, modifiers: list[str]) -> None:
   assert list(load_mapping()[ICU + profile]["modifiers"]) == modifiers
 
 
 @pytest.mark.parametrize("fixture", FIXTURE_NAMES)
-def test_mapping_covers_all_fact_resources_in_fixtures(fixture):
+def test_mapping_covers_all_fact_resources_in_fixtures(fixture: str) -> None:
   index = BundleIndex(load_bundle(FIXTURES / fixture))
   mapping = load_mapping()
 
@@ -57,7 +57,7 @@ def test_mapping_covers_all_fact_resources_in_fixtures(fixture):
 
 
 @pytest.mark.parametrize("fixture", FIXTURE_NAMES)
-def test_mapping_expressions_find_start_and_value_in_fixtures(fixture):
+def test_mapping_expressions_find_start_and_value_in_fixtures(fixture: str) -> None:
   index = BundleIndex(load_bundle(FIXTURES / fixture))
   mapping = load_mapping()
 

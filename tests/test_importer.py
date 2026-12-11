@@ -1,6 +1,7 @@
 import json
 from datetime import datetime
 from pathlib import Path
+from typing import Any
 
 import pandas as pd
 import psycopg
@@ -10,23 +11,23 @@ from fhir_prototype.bundle_index import BundleIndex
 from fhir_prototype.dates import parse_dates
 from fhir_prototype.encounter import find_encounter_num
 from fhir_prototype.facts import MappingResult, build_facts
-from fhir_prototype.frames import bundle_to_frames
+from fhir_prototype.frames import BundleFrames, bundle_to_frames
 from fhir_prototype.importer import CsvImporter, I2b2Importer
 from fhir_prototype.mapping import load_mapping
 from fhir_prototype.patient import create_patient, find_patient_num
 from fhir_prototype.pseudonym import encounter_ide, patient_ide
 from fhir_prototype.settings import Settings
-from helpers import ENCOUNTER, PATIENT, make_bundle
+from helpers import ENCOUNTER, PATIENT, Connection, make_bundle
 
 
-def make_result():
+def make_result() -> MappingResult:
   return MappingResult(
     facts=pd.DataFrame({"resource_id": ["o1", "o2"], "concept_cd": ["LOINC:8867-4", "LOINC:9279-1"]}),
     unmapped=pd.DataFrame({"resource_id": ["o3"], "concept_cd": [None]}),
   )
 
 
-def test_csv_importer_writes_four_files_into_bundle_folder(tmp_path):
+def test_csv_importer_writes_four_files_into_bundle_folder(tmp_path: Path) -> None:
   frames = bundle_to_frames(BundleIndex(make_bundle(PATIENT, ENCOUNTER)))
 
   CsvImporter(tmp_path).write("bundle_1.json", frames, make_result())
@@ -38,7 +39,7 @@ def test_csv_importer_writes_four_files_into_bundle_folder(tmp_path):
   assert len(pd.read_csv(folder / "unmapped.csv")) == 1
 
 
-def test_csv_importer_creates_missing_directory(tmp_path):
+def test_csv_importer_creates_missing_directory(tmp_path: Path) -> None:
   target = tmp_path / "out" / "run1"
   frames = bundle_to_frames(BundleIndex(make_bundle(PATIENT, ENCOUNTER)))
 
@@ -47,7 +48,7 @@ def test_csv_importer_creates_missing_directory(tmp_path):
   assert (target / "bundle_1" / "facts.csv").exists()
 
 
-def test_csv_importer_does_not_write_index_column(tmp_path):
+def test_csv_importer_does_not_write_index_column(tmp_path: Path) -> None:
   frames = bundle_to_frames(BundleIndex(make_bundle(PATIENT, ENCOUNTER)))
 
   CsvImporter(tmp_path).write("bundle_1.json", frames, make_result())
@@ -55,7 +56,7 @@ def test_csv_importer_does_not_write_index_column(tmp_path):
   assert list(pd.read_csv(tmp_path / "bundle_1" / "facts.csv").columns) == ["resource_id", "concept_cd"]
 
 
-def test_csv_importer_keeps_bundles_apart(tmp_path):
+def test_csv_importer_keeps_bundles_apart(tmp_path: Path) -> None:
   frames = bundle_to_frames(BundleIndex(make_bundle(PATIENT, ENCOUNTER)))
   one_fact = MappingResult(
     facts=pd.DataFrame({"resource_id": ["o9"], "concept_cd": ["LOINC:8867-4"]}),
@@ -86,13 +87,13 @@ PATIENT_IDE = patient_ide(SETTINGS, "P-0987665")
 ENCOUNTER_IDE = encounter_ide(SETTINGS, "E-76544333")
 
 
-def _bundle_min():
+def _bundle_min() -> tuple[BundleFrames, MappingResult]:
   """Frames and facts of bundle_min.json as the pipeline builds them: 51 facts with 10 modifier rows, 10 unmapped."""
   index = BundleIndex(json.loads((FIXTURES / "bundle_min.json").read_text(encoding="utf-8")))
   return parse_dates(bundle_to_frames(index)), build_facts(index, load_mapping())
 
 
-def _facts(conn, encounter_num):
+def _facts(conn: Connection, encounter_num: int | None) -> list[tuple[Any, ...]]:
   return conn.execute(
     "SELECT patient_num, concept_cd, provider_id, start_date, modifier_cd, instance_num, valtype_cd, nval_num,"
     " units_cd, end_date, sourcesystem_cd, import_date FROM observation_fact WHERE encounter_num = %s"
@@ -101,7 +102,7 @@ def _facts(conn, encounter_num):
   ).fetchall()
 
 
-def test_i2b2_importer_writes_all_facts_of_bundle(db):
+def test_i2b2_importer_writes_all_facts_of_bundle(db: Connection) -> None:
   frames, result = _bundle_min()
   I2b2Importer(db, SETTINGS).write("bundle_min.json", frames, result)
   patient_num = find_patient_num(db, PATIENT_IDE)
@@ -112,7 +113,7 @@ def test_i2b2_importer_writes_all_facts_of_bundle(db):
   assert {fact[0] for fact in facts} == {patient_num}
 
 
-def test_i2b2_importer_writes_fact_values(db):
+def test_i2b2_importer_writes_fact_values(db: Connection) -> None:
   frames, result = _bundle_min()
   I2b2Importer(db, SETTINGS).write("bundle_min.json", frames, result)
   facts = _facts(db, find_encounter_num(db, ENCOUNTER_IDE))
@@ -134,7 +135,7 @@ def test_i2b2_importer_writes_fact_values(db):
   assert rass[11] is not None
 
 
-def test_i2b2_importer_reuses_existing_patient(db):
+def test_i2b2_importer_reuses_existing_patient(db: Connection) -> None:
   patient_num = create_patient(db, PATIENT_IDE)
   frames, result = _bundle_min()
   I2b2Importer(db, SETTINGS).write("bundle_min.json", frames, result)
@@ -144,7 +145,7 @@ def test_i2b2_importer_reuses_existing_patient(db):
   assert count == (1,)
 
 
-def test_i2b2_importer_writes_nothing_of_bundle_if_a_fact_fails(db):
+def test_i2b2_importer_writes_nothing_of_bundle_if_a_fact_fails(db: Connection) -> None:
   frames, result = _bundle_min()
   # concept_cd is varchar(50): the last fact fails after the patient, the encounter and 50 facts are written.
   result.facts.loc[result.facts.index[-1], "concept_cd"] = "X" * 51
@@ -161,13 +162,13 @@ MAX_2_ENCOUNTER_IDE = encounter_ide(SETTINGS, "E-0009877")
 RASS = "SNOMED:1345050000"
 
 
-def _bundle_max_2():
+def _bundle_max_2() -> tuple[BundleFrames, MappingResult]:
   """Frames and facts of bundle_max_2.json as the pipeline builds them: 241 rows with modifiers, 40 unmapped."""
   index = BundleIndex(json.loads((FIXTURES / "bundle_max_2.json").read_text(encoding="utf-8")))
   return parse_dates(bundle_to_frames(index)), build_facts(index, load_mapping())
 
 
-def test_i2b2_importer_gives_same_facts_if_bundle_is_imported_twice(db):
+def test_i2b2_importer_gives_same_facts_if_bundle_is_imported_twice(db: Connection) -> None:
   frames, result = _bundle_max_2()
   importer = I2b2Importer(db, SETTINGS)
   importer.write("bundle_max_2.json", frames, result)
@@ -180,7 +181,7 @@ def test_i2b2_importer_gives_same_facts_if_bundle_is_imported_twice(db):
   assert [fact[:11] for fact in second] == [fact[:11] for fact in first]
 
 
-def test_i2b2_importer_replaces_facts_of_changed_bundle(db):
+def test_i2b2_importer_replaces_facts_of_changed_bundle(db: Connection) -> None:
   frames, result = _bundle_max_2()
   importer = I2b2Importer(db, SETTINGS)
   importer.write("bundle_max_2.json", frames, result)
@@ -194,7 +195,7 @@ def test_i2b2_importer_replaces_facts_of_changed_bundle(db):
   assert {fact[7] for fact in facts if fact[4] == "@"} == {3}
 
 
-def test_i2b2_importer_keeps_facts_of_other_sources_on_reimport(db):
+def test_i2b2_importer_keeps_facts_of_other_sources_on_reimport(db: Connection) -> None:
   frames, result = _bundle_max_2()
   importer = I2b2Importer(db, SETTINGS)
   importer.write("bundle_max_2.json", frames, result)
@@ -212,7 +213,7 @@ def test_i2b2_importer_keeps_facts_of_other_sources_on_reimport(db):
   assert [fact[1] for fact in facts if fact[10] == "CDA"] == ["AKTIN:TEST"]
 
 
-def test_i2b2_importer_keeps_old_facts_if_reimport_fails(db):
+def test_i2b2_importer_keeps_old_facts_if_reimport_fails(db: Connection) -> None:
   frames, result = _bundle_max_2()
   importer = I2b2Importer(db, SETTINGS)
   importer.write("bundle_max_2.json", frames, result)
@@ -228,7 +229,7 @@ def test_i2b2_importer_keeps_old_facts_if_reimport_fails(db):
   assert (importer.new_encounters, importer.updated_encounters) == (1, 0)
 
 
-def test_i2b2_importer_counts_new_and_updated_encounters(db):
+def test_i2b2_importer_counts_new_and_updated_encounters(db: Connection) -> None:
   importer = I2b2Importer(db, SETTINGS)
   importer.write("bundle_min.json", *_bundle_min())
   importer.write("bundle_max_2.json", *_bundle_max_2())
@@ -236,20 +237,20 @@ def test_i2b2_importer_counts_new_and_updated_encounters(db):
   assert (importer.new_encounters, importer.updated_encounters) == (2, 1)
 
 
-def test_i2b2_importer_counts_new_patients_and_written_facts(db):
+def test_i2b2_importer_counts_new_patients_and_written_facts(db: Connection) -> None:
   importer = I2b2Importer(db, SETTINGS)
   importer.write("bundle_min.json", *_bundle_min())
   assert (importer.new_patients, importer.facts_written) == (1, 61)
 
 
-def test_i2b2_importer_does_not_count_existing_patient(db):
+def test_i2b2_importer_does_not_count_existing_patient(db: Connection) -> None:
   create_patient(db, PATIENT_IDE)
   importer = I2b2Importer(db, SETTINGS)
   importer.write("bundle_min.json", *_bundle_min())
   assert (importer.new_patients, importer.facts_written) == (0, 61)
 
 
-def test_i2b2_importer_counts_nothing_of_failed_bundle(db):
+def test_i2b2_importer_counts_nothing_of_failed_bundle(db: Connection) -> None:
   frames, result = _bundle_min()
   result.facts.loc[result.facts.index[-1], "concept_cd"] = "X" * 51
   importer = I2b2Importer(db, SETTINGS)
@@ -259,11 +260,11 @@ def test_i2b2_importer_counts_nothing_of_failed_bundle(db):
   assert (importer.new_patients, importer.facts_written) == (0, 0)
 
 
-def test_csv_importer_has_no_summary(tmp_path):
+def test_csv_importer_has_no_summary(tmp_path: Path) -> None:
   assert CsvImporter(tmp_path).summary() == {}
 
 
-def test_i2b2_importer_summary_shows_patients_encounters_and_facts(db):
+def test_i2b2_importer_summary_shows_patients_encounters_and_facts(db: Connection) -> None:
   importer = I2b2Importer(db, SETTINGS)
   importer.write("bundle_min.json", *_bundle_min())
   importer.write("bundle_max_2.json", *_bundle_max_2())

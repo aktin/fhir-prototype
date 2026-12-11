@@ -1,13 +1,21 @@
 import zipfile
+from collections.abc import Mapping
 from pathlib import Path
+from typing import Any
+
+import psycopg
+
+from fhir_prototype.bundle_index import Resource
 
 BASE = "https://fhir.example.org"
 PATIENT = {"resourceType": "Patient", "id": "p1"}
 FIXTURES = Path(__file__).parent / "fixtures"
+# The connection type of psycopg as the src modules use it.
+Connection = psycopg.Connection[tuple[Any, ...]]
 
 
-def make_encounter(**overrides):
-  encounter = {
+def make_encounter(**overrides: Any) -> Resource:
+  encounter: Resource = {
     "resourceType": "Encounter",
     "id": "e1",
     "identifier": [{"system": "urn:eid", "value": "E-1"}],
@@ -26,8 +34,8 @@ def make_encounter(**overrides):
 ENCOUNTER = make_encounter()
 
 
-def make_observation(**overrides):
-  observation = {
+def make_observation(**overrides: Any) -> Resource:
+  observation: Resource = {
     "resourceType": "Observation",
     "id": "o1",
     "meta": {"profile": ["https://example.org/StructureDefinition/heartrate"]},
@@ -42,9 +50,9 @@ def make_observation(**overrides):
   return observation
 
 
-def make_bundle(*resources):
+def make_bundle(*resources: Resource) -> Resource:
   """Wrap resources into a collection bundle, fullUrl = BASE/Type/id."""
-  bundle = {"resourceType": "Bundle", "type": "collection", "entry": []}
+  bundle: dict[str, Any] = {"resourceType": "Bundle", "type": "collection", "entry": []}
   for resource in resources:
     bundle["entry"].append(
       {
@@ -55,8 +63,8 @@ def make_bundle(*resources):
   return bundle
 
 
-def make_procedure(**overrides):
-  procedure = {
+def make_procedure(**overrides: Any) -> Resource:
+  procedure: Resource = {
     "resourceType": "Procedure",
     "id": "pr1",
     "meta": {"profile": ["https://example.org/StructureDefinition/ventilation"]},
@@ -70,7 +78,7 @@ def make_procedure(**overrides):
   return procedure
 
 
-def write_zip(path, entries):
+def write_zip(path: Path, entries: Mapping[str, str | bytes]) -> Path:
   with zipfile.ZipFile(path, "w") as archive:
     for name, content in entries.items():
       archive.writestr(name, content)

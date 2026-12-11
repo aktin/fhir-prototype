@@ -1,6 +1,7 @@
 import json
 import re
 import zipfile
+from pathlib import Path
 
 import pytest
 
@@ -8,7 +9,7 @@ from fhir_prototype.bundle_loader import InvalidBundleError, load_bundle, load_z
 from helpers import FIXTURES, PATIENT, make_bundle, write_zip
 
 
-def test_loads_bundle_from_file():
+def test_loads_bundle_from_file() -> None:
   bundle = load_bundle(FIXTURES / "bundle_min.json")
 
   assert bundle["resourceType"] == "Bundle"
@@ -16,7 +17,7 @@ def test_loads_bundle_from_file():
   assert len(bundle["entry"]) == 68
 
 
-def test_rejects_json_that_is_not_a_bundle(tmp_path):
+def test_rejects_json_that_is_not_a_bundle(tmp_path: Path) -> None:
   path = tmp_path / "patient.json"
   path.write_text(json.dumps({"resourceType": "Patient", "id": "p1"}))
 
@@ -24,7 +25,7 @@ def test_rejects_json_that_is_not_a_bundle(tmp_path):
     load_bundle(path)
 
 
-def test_rejects_malformed_json(tmp_path):
+def test_rejects_malformed_json(tmp_path: Path) -> None:
   path = tmp_path / "broken.json"
   path.write_text('{"resourceType": "Bundle", ')
 
@@ -32,7 +33,7 @@ def test_rejects_malformed_json(tmp_path):
     load_bundle(path)
 
 
-def test_load_zip_returns_bundles_sorted_by_file_name(tmp_path):
+def test_load_zip_returns_bundles_sorted_by_file_name(tmp_path: Path) -> None:
   names = ["bundle_max_2.json", "bundle_min.json", "bundle_max_1.json"]
   entries = {name: (FIXTURES / name).read_text(encoding="utf-8") for name in names}
   path = write_zip(tmp_path / "delivery.zip", entries)
@@ -43,7 +44,7 @@ def test_load_zip_returns_bundles_sorted_by_file_name(tmp_path):
   assert bundles == {name: load_bundle(FIXTURES / name) for name in names}
 
 
-def test_load_zip_ignores_entries_in_subfolders(tmp_path):
+def test_load_zip_ignores_entries_in_subfolders(tmp_path: Path) -> None:
   text = (FIXTURES / "bundle_min.json").read_text(encoding="utf-8")
   path = write_zip(
     tmp_path / "delivery.zip",
@@ -59,7 +60,7 @@ def test_load_zip_ignores_entries_in_subfolders(tmp_path):
   assert bundles == {"bundle_min.json": load_bundle(FIXTURES / "bundle_min.json")}
 
 
-def test_load_zip_ignores_entries_that_are_not_json(tmp_path):
+def test_load_zip_ignores_entries_that_are_not_json(tmp_path: Path) -> None:
   text = (FIXTURES / "bundle_min.json").read_text(encoding="utf-8")
   path = write_zip(
     tmp_path / "delivery.zip",
@@ -77,7 +78,7 @@ def test_load_zip_ignores_entries_that_are_not_json(tmp_path):
   assert bundles == {"bundle_min.json": load_bundle(FIXTURES / "bundle_min.json"), "upper.JSON": make_bundle(PATIENT)}
 
 
-def test_load_zip_rejects_file_that_is_not_a_zip(tmp_path):
+def test_load_zip_rejects_file_that_is_not_a_zip(tmp_path: Path) -> None:
   path = tmp_path / "delivery.zip"
   path.write_text("not a zip")
 
@@ -85,14 +86,14 @@ def test_load_zip_rejects_file_that_is_not_a_zip(tmp_path):
     load_zip(path)
 
 
-def test_load_zip_rejects_zip_without_json(tmp_path):
+def test_load_zip_rejects_zip_without_json(tmp_path: Path) -> None:
   path = write_zip(tmp_path / "delivery.zip", {"README.txt": "Delivery from CSV2FHIR"})
 
   with pytest.raises(InvalidBundleError, match="no JSON"):
     load_zip(path)
 
 
-def test_load_zip_skips_malformed_json_with_warning(tmp_path, caplog):
+def test_load_zip_skips_malformed_json_with_warning(tmp_path: Path, caplog: pytest.LogCaptureFixture) -> None:
   entries = {name: (FIXTURES / name).read_text(encoding="utf-8") for name in ["bundle_min.json", "bundle_max_1.json"]}
   entries["broken.json"] = '{"resourceType": "Bundle", '
   path = write_zip(tmp_path / "delivery.zip", entries)
@@ -104,7 +105,7 @@ def test_load_zip_skips_malformed_json_with_warning(tmp_path, caplog):
   assert re.search(r"delivery\.zip:broken\.json.*JSON", caplog.records[0].getMessage())
 
 
-def test_load_zip_skips_json_that_is_not_a_bundle(tmp_path, caplog):
+def test_load_zip_skips_json_that_is_not_a_bundle(tmp_path: Path, caplog: pytest.LogCaptureFixture) -> None:
   text = (FIXTURES / "bundle_min.json").read_text(encoding="utf-8")
   path = write_zip(tmp_path / "delivery.zip", {"bundle_min.json": text, "patient.json": json.dumps(PATIENT)})
 
@@ -115,7 +116,7 @@ def test_load_zip_skips_json_that_is_not_a_bundle(tmp_path, caplog):
   assert re.search(r"delivery\.zip:patient\.json.*Bundle", caplog.records[0].getMessage())
 
 
-def test_load_zip_rejects_zip_without_valid_bundle(tmp_path, caplog):
+def test_load_zip_rejects_zip_without_valid_bundle(tmp_path: Path, caplog: pytest.LogCaptureFixture) -> None:
   path = write_zip(
     tmp_path / "delivery.zip",
     {"broken.json": '{"resourceType": "Bundle", ', "patient.json": json.dumps(PATIENT)},
@@ -129,14 +130,14 @@ def test_load_zip_rejects_zip_without_valid_bundle(tmp_path, caplog):
   assert len(caplog.records) == 2
 
 
-def test_load_zip_names_entry_that_is_not_utf8(tmp_path):
+def test_load_zip_names_entry_that_is_not_utf8(tmp_path: Path) -> None:
   path = write_zip(tmp_path / "delivery.zip", {"bad.json": b"\xff"})
 
   with pytest.raises(InvalidBundleError, match=r"delivery\.zip:bad\.json could not be read"):
     load_zip(path)
 
 
-def test_load_zip_names_entry_with_crc_mismatch(tmp_path):
+def test_load_zip_names_entry_with_crc_mismatch(tmp_path: Path) -> None:
   content = json.dumps(make_bundle(PATIENT)).encode("utf-8")
   path = tmp_path / "delivery.zip"
   with zipfile.ZipFile(path, "w", compression=zipfile.ZIP_STORED) as archive:
@@ -150,7 +151,7 @@ def test_load_zip_names_entry_with_crc_mismatch(tmp_path):
     load_zip(path)
 
 
-def test_load_bundle_names_file_that_is_not_utf8(tmp_path):
+def test_load_bundle_names_file_that_is_not_utf8(tmp_path: Path) -> None:
   path = tmp_path / "bad.json"
   path.write_bytes(b"\xff")
 
@@ -158,20 +159,20 @@ def test_load_bundle_names_file_that_is_not_utf8(tmp_path):
     load_bundle(path)
 
 
-def test_load_bundle_accepts_utf8_bom(tmp_path):
+def test_load_bundle_accepts_utf8_bom(tmp_path: Path) -> None:
   path = tmp_path / "bom.json"
   path.write_text("\ufeff" + json.dumps(make_bundle(PATIENT)), encoding="utf-8")
 
   assert load_bundle(path) == make_bundle(PATIENT)
 
 
-def test_load_zip_accepts_utf8_bom(tmp_path):
+def test_load_zip_accepts_utf8_bom(tmp_path: Path) -> None:
   path = write_zip(tmp_path / "delivery.zip", {"bom.json": "\ufeff" + json.dumps(make_bundle(PATIENT))})
 
   assert load_zip(path) == {"bom.json": make_bundle(PATIENT)}
 
 
-def test_load_zip_rejects_duplicate_entry_names(tmp_path):
+def test_load_zip_rejects_duplicate_entry_names(tmp_path: Path) -> None:
   path = tmp_path / "delivery.zip"
   with zipfile.ZipFile(path, "w") as archive:
     archive.writestr("bundle.json", json.dumps(make_bundle(PATIENT)))
@@ -182,6 +183,6 @@ def test_load_zip_rejects_duplicate_entry_names(tmp_path):
     load_zip(path)
 
 
-def test_load_zip_raises_file_not_found_for_missing_archive(tmp_path):
+def test_load_zip_raises_file_not_found_for_missing_archive(tmp_path: Path) -> None:
   with pytest.raises(FileNotFoundError):
     load_zip(tmp_path / "missing.zip")
