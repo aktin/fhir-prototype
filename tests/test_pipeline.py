@@ -6,7 +6,7 @@ from typing import Any
 import pandas as pd
 import pytest
 
-from fhir_prototype.bundle.bundle_loader import InvalidBundleError
+from fhir_prototype.bundle.errors import InvalidBundleError
 from fhir_prototype.bundle.frames import BundleFrames
 from fhir_prototype.importer import CsvImporter, Importer
 from fhir_prototype.mapping.facts import MappingResult
@@ -61,6 +61,18 @@ def test_run_hands_every_bundle_to_importer(tmp_path: Path) -> None:
   run(_fixture_zip(tmp_path), importer)
 
   assert [name for name, _, _ in importer.calls] == sorted(FIXTURE_NAMES)
+
+
+def test_run_translates_with_the_given_mapping(tmp_path: Path) -> None:
+  importer = RecordingImporter()
+
+  run(_zip(tmp_path, "bundle_min.json"), importer, mapping={})
+
+  [(_, _, result)] = importer.calls
+  # Without rules no resource has a concept, so all of them are unmapped.
+  assert result.facts.empty
+  assert not result.unmapped.empty
+  assert set(result.unmapped["reason"]) == {"no concept in mapping"}
 
 
 def test_run_writes_one_subfolder_per_bundle(tmp_path: Path) -> None:

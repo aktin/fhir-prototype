@@ -2,11 +2,7 @@ from typing import Any
 
 import psycopg
 
-from fhir_prototype.i2b2.patient import PATIENT_IDE_SOURCE, PROJECT_ID
-
-# encounter_ide_source as in the CDA import of the AKTIN DWH. patient_ide_source and project_id come from patient.py,
-# because the DWH links an encounter to its patient by these columns (see decisions.md).
-ENCOUNTER_IDE_SOURCE = "HIVE"
+from fhir_prototype.i2b2.constants import ENCOUNTER_IDE_SOURCE, PATIENT_IDE_SOURCE, PROJECT_ID
 
 
 def find_encounter_num(conn: psycopg.Connection[tuple[Any, ...]], encounter_ide: str) -> int | None:

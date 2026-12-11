@@ -2,9 +2,7 @@ from typing import Any
 
 import psycopg
 
-# patient_ide_source as in the CDA import of the AKTIN DWH, project_id of the RAPID project (see decisions.md).
-PATIENT_IDE_SOURCE = "HIVE"
-PROJECT_ID = "RAPID"
+from fhir_prototype.i2b2.constants import PATIENT_IDE_SOURCE, PROJECT_ID
 
 
 def find_patient_num(conn: psycopg.Connection[tuple[Any, ...]], patient_ide: str) -> int | None:

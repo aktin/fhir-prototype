@@ -1,11 +1,12 @@
 import copy
-from typing import Any
+from typing import Any, cast
 
 import pandas as pd
 import pytest
 
-from fhir_prototype.bundle.bundle_index import BundleIndex, Resource, UnresolvedReferenceError
+from fhir_prototype.bundle.bundle_index import BundleIndex, Resource
 from fhir_prototype.bundle.bundle_loader import load_bundle
+from fhir_prototype.bundle.errors import UnresolvedReferenceError
 from fhir_prototype.mapping.facts import (
   FACT_COLUMNS,
   MappingResult,
@@ -17,7 +18,7 @@ from fhir_prototype.mapping.facts import (
   _split,
   build_facts,
 )
-from fhir_prototype.mapping.mapping import load_mapping
+from fhir_prototype.mapping.mapping import Rule, Rules, load_mapping
 from helpers import (
   BASE,
   ENCOUNTER,
@@ -71,7 +72,7 @@ def test_first_does_not_modify_resource() -> None:
 
 HEARTRATE = "https://example.org/StructureDefinition/heartrate"
 VENTILATION = "https://example.org/StructureDefinition/ventilation"
-RULE: dict[str, Any] = {
+RULE: Rule = {
   "concept": {
     "concept_cd": "LOINC:8867-4",
     "valtype_cd": "N",
@@ -82,7 +83,7 @@ RULE: dict[str, Any] = {
     "end_date": "@effectivePeriod.end",
   }
 }
-PROCEDURE_RULE: dict[str, Any] = {
+PROCEDURE_RULE: Rule = {
   "concept": {
     "concept_cd": "SNOMED:1149092001",
     "start_date": "@performedPeriod.start | performedDateTime",
@@ -91,9 +92,10 @@ PROCEDURE_RULE: dict[str, Any] = {
 }
 
 
-def with_concept(**changes: Any) -> dict[str, Any]:
+def with_concept(**changes: Any) -> Rule:
   """RULE with other values in its concept block."""
-  return {"concept": {**RULE["concept"], **changes}}
+  # A change may be None to take a value away, which the types of the mapping do not allow.
+  return cast(Rule, {"concept": {**RULE["concept"], **changes}})
 
 
 def test_rule_rows_translate_observation_by_rule() -> None:
@@ -240,7 +242,7 @@ def test_split_separates_accepted_and_rejected_rows() -> None:
   assert result.unmapped["reason"].tolist() == ["no concept in mapping", "no numeric value"]
 
 
-def facts_of(*resources: Resource, mapping: dict[str, dict[str, Any]] | None = None) -> MappingResult:
+def facts_of(*resources: Resource, mapping: Rules | None = None) -> MappingResult:
   index = BundleIndex(make_bundle(PATIENT, ENCOUNTER, *resources))
   return build_facts(index, {HEARTRATE: RULE, VENTILATION: PROCEDURE_RULE} if mapping is None else mapping)
 
@@ -331,7 +333,7 @@ def test_build_facts_skips_resources_with_excluded_status() -> None:
 def test_build_facts_applies_rule_only_to_its_device_category(category: str, concepts: list[str]) -> None:
   device = {"resourceType": "DeviceMetric", "id": "d1", "category": category}
   observation = make_observation(device={"reference": f"{BASE}/DeviceMetric/d1"})
-  rule = {"device_category": "setting", **with_concept(concept_cd="TEST:SET")}
+  rule: Rule = {"device_category": "setting", **with_concept(concept_cd="TEST:SET")}
 
   result = facts_of(device, observation, mapping={HEARTRATE: rule})
 
@@ -382,7 +384,7 @@ def test_build_facts_handles_dst_change_in_max_bundle_2() -> None:
   assert start_of(result.unmapped, "icu-vent-map-measured-bd30493bd56f") == pd.Timestamp("2024-03-31T00:29:00Z")
 
 
-MODIFIER_RULE = {
+MODIFIER_RULE: Rule = {
   **RULE,
   "modifiers": {
     "fhirVersion": {"valtype_cd": "T", "tval_char": "4.0.1"},
@@ -481,7 +483,7 @@ def test_resolve_returns_none_when_expression_finds_nothing() -> None:
 
 
 # The RASS rule of the new mapping format, as in issue #52.
-RASS_RULE = {
+RASS_RULE: Rule = {
   "concept": {
     "concept_cd": "SNOMED:1345050000",
     "valtype_cd": "N",

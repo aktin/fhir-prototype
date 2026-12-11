@@ -7,6 +7,7 @@ from fhirpathpy import evaluate
 
 from fhir_prototype.bundle.bundle_index import BundleIndex, Resource
 from fhir_prototype.bundle.dates import to_datetime
+from fhir_prototype.mapping.mapping import Rule, Rules
 
 
 @dataclass
@@ -32,7 +33,7 @@ FACT_COLUMNS = [
 FACT_RESOURCE_TYPES = ["Observation", "Procedure"]
 EXCLUDED_STATUS = {"entered-in-error", "cancelled", "not-done"}
 # For a resource without rule: no concept, but its dates still show in unmapped.
-NO_RULE: dict[str, Any] = {
+NO_RULE: Rule = {
   "concept": {
     "concept_cd": None,
     "start_date": "@effectivePeriod.start | effectiveDateTime | performedPeriod.start | performedDateTime",
@@ -68,7 +69,7 @@ def _resolve(resource: Resource, value: Any) -> Any:
   return value
 
 
-def _rule_rows(resource: Resource, index: BundleIndex, rule: dict[str, Any]) -> list[dict[str, Any]]:
+def _rule_rows(resource: Resource, index: BundleIndex, rule: Rule) -> list[dict[str, Any]]:
   """Translate one resource into the row of its concept and one row per modifier with a value.
 
   A modifier row has the resource, concept and start of its fact, so it gets the instance_num of the fact.
@@ -125,7 +126,7 @@ def _split(facts: pd.DataFrame) -> MappingResult:
   )
 
 
-def _rule_of(resource: Resource, index: BundleIndex, mapping: dict[str, dict[str, Any]]) -> dict[str, Any]:
+def _rule_of(resource: Resource, index: BundleIndex, mapping: Rules) -> Rule:
   """The rule for the profile of the resource, or a rule without concept if there is none.
 
   A rule with device_category only applies to resources whose device has this category.
@@ -138,7 +139,7 @@ def _rule_of(resource: Resource, index: BundleIndex, mapping: dict[str, dict[str
   return rule
 
 
-def build_facts(index: BundleIndex, mapping: dict[str, dict[str, Any]]) -> MappingResult:
+def build_facts(index: BundleIndex, mapping: Rules) -> MappingResult:
   """Translate the resources of a bundle into i2b2 facts as defined by the mapping."""
   rows = [
     {**row, "fact": number}

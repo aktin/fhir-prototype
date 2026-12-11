@@ -1,7 +1,8 @@
 import pytest
 
-from fhir_prototype.bundle.bundle_index import BundleIndex, UnresolvedReferenceError
+from fhir_prototype.bundle.bundle_index import BundleIndex
 from fhir_prototype.bundle.bundle_loader import load_bundle
+from fhir_prototype.bundle.errors import UnresolvedReferenceError
 from fhir_prototype.bundle.frames import (
   ENCOUNTER_COLUMNS,
   PATIENT_COLUMNS,

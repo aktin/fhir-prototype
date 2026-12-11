@@ -3,13 +3,14 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
-from fhir_prototype.bundle.bundle_index import BundleIndex, UnresolvedReferenceError
-from fhir_prototype.bundle.bundle_loader import InvalidBundleError, count_bundle_entries, load_zip
+from fhir_prototype.bundle.bundle_index import BundleIndex
+from fhir_prototype.bundle.bundle_loader import count_bundle_entries, load_zip
 from fhir_prototype.bundle.dates import parse_dates
+from fhir_prototype.bundle.errors import InvalidBundleError, UnresolvedReferenceError
 from fhir_prototype.bundle.frames import bundle_to_frames
 from fhir_prototype.importer import Importer
 from fhir_prototype.mapping.facts import build_facts
-from fhir_prototype.mapping.mapping import load_mapping
+from fhir_prototype.mapping.mapping import Rules, load_mapping
 from fhir_prototype.validation.result import ValidationResult
 from fhir_prototype.validation.validator import BundleValidator, NoValidation
 
@@ -55,7 +56,7 @@ def _run_bundle(
   bundle: dict[str, Any],
   importer: Importer,
   validator: BundleValidator,
-  mapping: dict[str, dict[Any, Any]],
+  mapping: Rules,
   stats: ImportStats,
 ) -> None:
   """Run all steps for one bundle and hand the result to the importer.
@@ -75,13 +76,16 @@ def run(
   zip_path: str | Path,
   importer: Importer,
   validator: BundleValidator = NoValidation(),
+  mapping: Rules | None = None,
 ) -> ImportStats:
   """Run the pipeline for every bundle in a ZIP file and return its stats.
 
-  Bundles that fail are skipped with a warning. Raises InvalidBundleError if
-  no bundle could be processed.
+  Without a mapping the one of the package is loaded. Bundles that fail are skipped with a warning.
+  Raises InvalidBundleError if no bundle could be processed.
   """
-  mapping = load_mapping()
+  # None and not load_mapping() as default: the default would be read at import time and shared by all calls.
+  if mapping is None:
+    mapping = load_mapping()
   bundles = load_zip(zip_path)
   stats = ImportStats(bundles_in_zip=count_bundle_entries(zip_path))
   # Entries that load_zip skipped as broken JSON are skipped bundles too.

@@ -1,7 +1,8 @@
 import pytest
 
-from fhir_prototype.bundle.bundle_index import BundleIndex, Resource, UnresolvedReferenceError
-from fhir_prototype.bundle.bundle_loader import InvalidBundleError, load_bundle
+from fhir_prototype.bundle.bundle_index import BundleIndex, Resource
+from fhir_prototype.bundle.bundle_loader import load_bundle
+from fhir_prototype.bundle.errors import InvalidBundleError, UnresolvedReferenceError
 from helpers import BASE, FIXTURES, make_bundle
 
 
