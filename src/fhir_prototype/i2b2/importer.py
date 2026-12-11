@@ -1,6 +1,8 @@
+from dataclasses import dataclass
 from datetime import UTC, datetime
 from typing import Any
 
+import pandas as pd
 import psycopg
 
 from fhir_prototype.bundle.frames import BundleFrames
@@ -16,6 +18,16 @@ from fhir_prototype.settings import Settings
 INSERT_FACT = f"INSERT INTO observation_fact ({', '.join(OBSERVATION_FACT_COLUMNS)}) VALUES ({', '.join(['%s'] * len(OBSERVATION_FACT_COLUMNS))})"
 # Only the facts of this import: facts of other sources for the same encounter stay.
 DELETE_FACTS = "DELETE FROM observation_fact WHERE encounter_num = %s AND sourcesystem_cd = %s"
+
+
+@dataclass
+class _BundleCounts:
+  """What one bundle adds to the DWH, kept apart until its transaction is committed."""
+
+  new_patients: int = 0
+  new_encounters: int = 0
+  updated_encounters: int = 0
+  facts_written: int = 0
 
 
 class I2b2Importer(Importer):
@@ -39,43 +51,57 @@ class I2b2Importer(Importer):
     The facts of this import for an encounter that was imported before are replaced. If anything fails, nothing
     of the bundle is stored and the old facts stay.
     """
-    patients = frames.patients
-    encounters = frames.encounters
-    new_patients = 0
-    new_encounters = 0
-    updated_encounters = 0
+    counts = _BundleCounts()
     with self._conn.transaction():
-      patient_ides = {}
-      patient_nums = {}
-      for patient_id, value in zip(patients["patient_id"], patients["identifier_value"], strict=True):
-        ide = patient_ide(self._settings, value)
-        patient_num = find_patient_num(self._conn, ide)
-        if patient_num is None:
-          patient_num = create_patient(self._conn, ide)
-          new_patients += 1
-        patient_ides[patient_id] = ide
-        patient_nums[patient_id] = patient_num
-      encounter_nums = {}
-      for encounter_id, patient_id, value in zip(encounters["encounter_id"], encounters["patient_id"], encounters["identifier_value"], strict=True):
-        ide = encounter_ide(self._settings, value)
-        encounter_num = find_encounter_num(self._conn, ide)
-        if encounter_num is None:
-          encounter_num = create_encounter(self._conn, ide, patient_ides[patient_id])
-          new_encounters += 1
-        else:
-          self._conn.execute(DELETE_FACTS, (encounter_num, SOURCESYSTEM_CD))
-          updated_encounters += 1
-        encounter_nums[encounter_id] = encounter_num
-      rows = to_observation_facts(result.facts, encounters, patient_nums, encounter_nums, datetime.now(UTC))
-      # psycopg would write NaN into numeric and cannot write NaT: both become NULL.
-      records = rows.astype(object).where(rows.notna(), None)
-      with self._conn.cursor() as cursor:
-        cursor.executemany(INSERT_FACT, list(records.itertuples(index=False)))
+      patient_ides, patient_nums = self._patients(frames.patients, counts)
+      encounter_nums = self._encounters(frames.encounters, patient_ides, counts)
+      counts.facts_written = self._insert_facts(result.facts, frames.encounters, patient_nums, encounter_nums)
     # Only after the commit: a rolled back bundle adds nothing.
-    self.new_patients += new_patients
-    self.facts_written += len(records)
-    self.new_encounters += new_encounters
-    self.updated_encounters += updated_encounters
+    self.new_patients += counts.new_patients
+    self.facts_written += counts.facts_written
+    self.new_encounters += counts.new_encounters
+    self.updated_encounters += counts.updated_encounters
+
+  def _patients(self, patients: pd.DataFrame, counts: _BundleCounts) -> tuple[dict[str, str], dict[str, int]]:
+    """Find or create each patient, return patient_ide and patient_num per Patient.id of the bundle."""
+    patient_ides: dict[str, str] = {}
+    patient_nums: dict[str, int] = {}
+    for patient_id, value in zip(patients["patient_id"], patients["identifier_value"], strict=True):
+      ide = patient_ide(self._settings, value)
+      patient_num = find_patient_num(self._conn, ide)
+      if patient_num is None:
+        patient_num = create_patient(self._conn, ide)
+        counts.new_patients += 1
+      patient_ides[patient_id] = ide
+      patient_nums[patient_id] = patient_num
+    return patient_ides, patient_nums
+
+  def _encounters(self, encounters: pd.DataFrame, patient_ides: dict[str, str], counts: _BundleCounts) -> dict[str, int]:
+    """Find or create each encounter, return encounter_num per Encounter.id of the bundle.
+
+    The facts of this import for an encounter that was imported before are deleted, the bundle brings them again.
+    """
+    encounter_nums: dict[str, int] = {}
+    for encounter_id, patient_id, value in zip(encounters["encounter_id"], encounters["patient_id"], encounters["identifier_value"], strict=True):
+      ide = encounter_ide(self._settings, value)
+      encounter_num = find_encounter_num(self._conn, ide)
+      if encounter_num is None:
+        encounter_num = create_encounter(self._conn, ide, patient_ides[patient_id])
+        counts.new_encounters += 1
+      else:
+        self._conn.execute(DELETE_FACTS, (encounter_num, SOURCESYSTEM_CD))
+        counts.updated_encounters += 1
+      encounter_nums[encounter_id] = encounter_num
+    return encounter_nums
+
+  def _insert_facts(self, facts: pd.DataFrame, encounters: pd.DataFrame, patient_nums: dict[str, int], encounter_nums: dict[str, int]) -> int:
+    """Insert the facts into observation_fact and return their number."""
+    rows = to_observation_facts(facts, encounters, patient_nums, encounter_nums, datetime.now(UTC))
+    # psycopg would write NaN into numeric and cannot write NaT: both become NULL.
+    records = rows.astype(object).where(rows.notna(), None)
+    with self._conn.cursor() as cursor:
+      cursor.executemany(INSERT_FACT, list(records.itertuples(index=False)))
+    return len(records)
 
   def summary(self) -> dict[str, int]:
     return {
