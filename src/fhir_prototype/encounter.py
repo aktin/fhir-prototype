@@ -21,7 +21,8 @@ def find_encounter_num(conn: psycopg.Connection[tuple[Any, ...]], encounter_ide:
   if len(rows) > 1:
     nums = sorted(row[0] for row in rows)
     raise ValueError(f"encounter_ide {encounter_ide!r} has more than one encounter_num in encounter_mapping: {nums}")
-  return rows[0][0]
+  encounter_num: int = rows[0][0]
+  return encounter_num
 
 
 def create_encounter(conn: psycopg.Connection[tuple[Any, ...]], encounter_ide: str, patient_ide: str) -> int:
@@ -31,6 +32,7 @@ def create_encounter(conn: psycopg.Connection[tuple[Any, ...]], encounter_ide: s
   patient_ide_source and project_id of patient_mapping. visit_dimension is not written, see decisions.md.
   The caller looks the encounter up with find_encounter_num first.
   """
+  encounter_num: int
   with conn.transaction():
     # encounter_num is counted up. Maximum plus 1 is only safe while one import runs at a time, as with the CLI.
     [(encounter_num,)] = conn.execute("SELECT COALESCE(MAX(encounter_num), 0) + 1 FROM encounter_mapping").fetchall()

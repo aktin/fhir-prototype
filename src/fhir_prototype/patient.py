@@ -19,7 +19,8 @@ def find_patient_num(conn: psycopg.Connection[tuple[Any, ...]], patient_ide: str
   if len(rows) > 1:
     nums = sorted(row[0] for row in rows)
     raise ValueError(f"patient_ide {patient_ide!r} has more than one patient_num in patient_mapping: {nums}")
-  return rows[0][0]
+  patient_num: int = rows[0][0]
+  return patient_num
 
 
 def create_patient(conn: psycopg.Connection[tuple[Any, ...]], patient_ide: str) -> int:
@@ -27,6 +28,7 @@ def create_patient(conn: psycopg.Connection[tuple[Any, ...]], patient_ide: str) 
 
   patient_dimension is not written, see decisions.md. The caller looks the patient up with find_patient_num first.
   """
+  patient_num: int
   with conn.transaction():
     # patient_num is counted up. Maximum plus 1 is only safe while one import runs at a time, as with the CLI.
     [(patient_num,)] = conn.execute("SELECT COALESCE(MAX(patient_num), 0) + 1 FROM patient_mapping").fetchall()

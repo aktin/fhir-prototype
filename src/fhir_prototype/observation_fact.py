@@ -34,7 +34,8 @@ INSTANCE_KEY = ["patient_num", "encounter_num", "concept_cd", "start_date"]
 
 def _local(dates: pd.Series) -> pd.Series:
   """Convert UTC dates to local time without time zone."""
-  return dates.dt.tz_convert(TIME_ZONE).dt.tz_localize(None)
+  local: pd.Series = dates.dt.tz_convert(TIME_ZONE).dt.tz_localize(None)
+  return local
 
 
 def _instance_nums(rows: pd.DataFrame) -> pd.Series:

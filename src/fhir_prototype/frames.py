@@ -1,4 +1,5 @@
 from dataclasses import dataclass
+from typing import Any
 
 import pandas as pd
 
@@ -42,7 +43,7 @@ def patients_frame(index: BundleIndex) -> pd.DataFrame:
   return pd.DataFrame(rows, columns=PATIENT_COLUMNS)
 
 
-def _patient_row(patient: Resource) -> dict:
+def _patient_row(patient: Resource) -> dict[str, Any]:
   identifier = (patient.get("identifier") or [{}])[0]
   return {
     "patient_id": patient["id"],
@@ -58,7 +59,7 @@ def encounters_frame(index: BundleIndex) -> pd.DataFrame:
   return pd.DataFrame(rows, columns=ENCOUNTER_COLUMNS)
 
 
-def _encounter_row(encounter: Resource, index: BundleIndex) -> dict:
+def _encounter_row(encounter: Resource, index: BundleIndex) -> dict[str, Any]:
   identifier = (encounter.get("identifier") or [{}])[0]
   patient = index.resolve(encounter["subject"]["reference"])
   period = encounter.get("period", {})
