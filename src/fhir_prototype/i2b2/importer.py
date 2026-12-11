@@ -55,7 +55,7 @@ class I2b2Importer(Importer):
     with self._conn.transaction():
       patient_ides, patient_nums = self._patients(frames.patients, counts)
       encounter_nums = self._encounters(frames.encounters, patient_ides, counts)
-      counts.facts_written = self._insert_facts(result.facts, frames.encounters, patient_nums, encounter_nums)
+      self._insert_facts(result.facts, frames.encounters, patient_nums, encounter_nums, counts)
     # Only after the commit: a rolled back bundle adds nothing.
     self.new_patients += counts.new_patients
     self.facts_written += counts.facts_written
@@ -94,14 +94,16 @@ class I2b2Importer(Importer):
       encounter_nums[encounter_id] = encounter_num
     return encounter_nums
 
-  def _insert_facts(self, facts: pd.DataFrame, encounters: pd.DataFrame, patient_nums: dict[str, int], encounter_nums: dict[str, int]) -> int:
-    """Insert the facts into observation_fact and return their number."""
+  def _insert_facts(
+    self, facts: pd.DataFrame, encounters: pd.DataFrame, patient_nums: dict[str, int], encounter_nums: dict[str, int], counts: _BundleCounts
+  ) -> None:
+    """Insert the facts into observation_fact and count them."""
     rows = to_observation_facts(facts, encounters, patient_nums, encounter_nums, datetime.now(UTC))
     # psycopg would write NaN into numeric and cannot write NaT: both become NULL.
     records = rows.astype(object).where(rows.notna(), None)
     with self._conn.cursor() as cursor:
       cursor.executemany(INSERT_FACT, list(records.itertuples(index=False)))
-    return len(records)
+    counts.facts_written += len(records)
 
   def summary(self) -> dict[str, int]:
     return {
