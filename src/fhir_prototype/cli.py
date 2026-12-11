@@ -9,7 +9,8 @@ import psycopg
 
 from fhir_prototype.bundle.bundle_loader import InvalidBundleError
 from fhir_prototype.i2b2.database import connect
-from fhir_prototype.importer import I2b2Importer, Importer
+from fhir_prototype.i2b2.importer import I2b2Importer
+from fhir_prototype.importer import Importer
 from fhir_prototype.pipeline import run
 from fhir_prototype.settings import Settings, load_settings
 
