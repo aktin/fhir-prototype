@@ -87,7 +87,7 @@ ENCOUNTER_IDE = encounter_ide(SETTINGS, "E-76544333")
 
 
 def _bundle_min():
-    """Frames and facts of bundle_min.json as the pipeline builds them: 51 facts, 10 unmapped."""
+    """Frames and facts of bundle_min.json as the pipeline builds them: 51 facts with 10 modifier rows, 10 unmapped."""
     index = BundleIndex(json.loads((FIXTURES / "bundle_min.json").read_text(encoding="utf-8")))
     return parse_dates(bundle_to_frames(index)), build_facts(index, load_mapping())
 
@@ -108,7 +108,7 @@ def test_i2b2_importer_writes_all_facts_of_bundle(db):
     encounter_num = find_encounter_num(db, ENCOUNTER_IDE)
     facts = _facts(db, encounter_num)
     # The 10 unmapped rows are not written.
-    assert len(facts) == 51
+    assert len(facts) == 61
     assert {fact[0] for fact in facts} == {patient_num}
 
 
@@ -116,7 +116,12 @@ def test_i2b2_importer_writes_fact_values(db):
     frames, result = _bundle_min()
     I2b2Importer(db, SETTINGS).write("bundle_min.json", frames, result)
     facts = _facts(db, find_encounter_num(db, ENCOUNTER_IDE))
-    rass = next(fact for fact in facts if fact[1] == "SNOMED:1345050000" and fact[3] == datetime(2024, 6, 3, 15, 30))
+    # The row of the fact, not one of its modifier rows.
+    rass = next(
+        fact
+        for fact in facts
+        if fact[1] == "SNOMED:1345050000" and fact[3] == datetime(2024, 6, 3, 15, 30) and fact[4] == "@"
+    )
     # 13:30 UTC is 15:30 local summer time. No unit and no end date are NULL, not "NaN".
     assert rass[1:11] == (
         "SNOMED:1345050000",
@@ -161,7 +166,7 @@ RASS = "SNOMED:1345050000"
 
 
 def _bundle_max_2():
-    """Frames and facts of bundle_max_2.json as the pipeline builds them: 201 facts, 40 unmapped."""
+    """Frames and facts of bundle_max_2.json as the pipeline builds them: 241 rows with modifiers, 40 unmapped."""
     index = BundleIndex(json.loads((FIXTURES / "bundle_max_2.json").read_text(encoding="utf-8")))
     return parse_dates(bundle_to_frames(index)), build_facts(index, load_mapping())
 
@@ -174,7 +179,7 @@ def test_i2b2_importer_gives_same_facts_if_bundle_is_imported_twice(db):
     first = _facts(db, encounter_num)
     importer.write("bundle_max_2.json", frames, result)
     second = _facts(db, encounter_num)
-    assert len(first) == 201
+    assert len(first) == 241
     # Same rows except the import dates, which are the time of each import.
     assert [fact[:11] for fact in second] == [fact[:11] for fact in first]
 
@@ -207,7 +212,7 @@ def test_i2b2_importer_keeps_facts_of_other_sources_on_reimport(db):
     )
     importer.write("bundle_max_2.json", frames, result)
     facts = _facts(db, encounter_num)
-    assert len(facts) == 202
+    assert len(facts) == 242
     assert [fact[1] for fact in facts if fact[10] == "CDA"] == ["AKTIN:TEST"]
 
 
@@ -238,14 +243,14 @@ def test_i2b2_importer_counts_new_and_updated_encounters(db):
 def test_i2b2_importer_counts_new_patients_and_written_facts(db):
     importer = I2b2Importer(db, SETTINGS)
     importer.write("bundle_min.json", *_bundle_min())
-    assert (importer.new_patients, importer.facts_written) == (1, 51)
+    assert (importer.new_patients, importer.facts_written) == (1, 61)
 
 
 def test_i2b2_importer_does_not_count_existing_patient(db):
     create_patient(db, PATIENT_IDE)
     importer = I2b2Importer(db, SETTINGS)
     importer.write("bundle_min.json", *_bundle_min())
-    assert (importer.new_patients, importer.facts_written) == (0, 51)
+    assert (importer.new_patients, importer.facts_written) == (0, 61)
 
 
 def test_i2b2_importer_counts_nothing_of_failed_bundle(db):
@@ -268,9 +273,10 @@ def test_i2b2_importer_summary_shows_patients_encounters_and_facts(db):
     importer.write("bundle_max_2.json", *_bundle_max_2())
     importer.write("bundle_max_2.json", *_bundle_max_2())
     # In the order of the summary: the facts of the reimport replace the old ones, but count as written again.
+    # 61 rows for bundle_min.json and 241 for bundle_max_2.json, modifier rows included.
     assert list(importer.summary().items()) == [
         ("New patients", 2),
         ("New encounters", 2),
         ("Updated encounters", 1),
-        ("Facts written", 453),
+        ("Facts written", 543),
     ]

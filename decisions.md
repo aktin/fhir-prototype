@@ -33,6 +33,36 @@ the resource `id` as `sourcesystem_cd` (#20) does not find a fact whose resource
 - Which code should `sourcesystem_cd` have in the end (for example `FHIR`, `CSV2FHIR` or `NUM-RAPID`)?
 - Should `upload_id` hold one id per import run?
 
+## 2026-12-10: Mapping per profile with concept and modifier blocks (#52)
+
+**Context**
+
+The mapping was a list of rules with fixed fields. It could not describe modifier rows, and the team agreed on a
+format with one object per profile URL, a `concept` block and a `modifiers` block, where a value starting with `@` is
+a FHIRPath expression.
+
+**Decision**
+
+- All rules with a concept are converted with the same values. Only RASS and VAS get modifiers, as in the example of
+  the team: `fhirVersion`, `answerCode`, `codeVersion` for RASS and `fhirVersion`, `altCode:SNOMED` for VAS.
+- Rules without a concept (ZOPA, PEEP, mean airway pressure) are not converted. Their resources stay in `unmapped`.
+- An optional `device_category` limits a rule to one category of the linked `DeviceMetric`. Only the pressure
+  difference needs it, it is mapped as a setting only.
+- A resource without a rule still gets its start and end date in `unmapped`.
+- `status`, `open_question` and `note` of the old rules do not fit the format. Their open questions are listed below.
+
+**Open questions**
+
+From the old mapping file:
+
+- Which prefix for SNOMED concepts: `SNOMED:` or another one (ventilation procedure, RASS, FPS-R)?
+- ZOPA has no LOINC code, only the DGAI code. Own code such as `ICU:ZOPA`?
+- Body temperature at the forehead and in the vagina use the general code `LOINC:8310-5`, so the site of measurement
+  is lost. Is a concept per site needed?
+- PEEP (`LOINC:76248-4`) and mean airway pressure (`LOINC:76530-5`) come as set and as measured value. Suffix such as
+  `:SET` and `:MEAS`, or a modifier? The pressure difference (`LOINC:76154-4`) only comes as set value and would
+  follow the same choice.
+
 ## 2026-12-09: Fixed values and dates of the facts in observation_fact (#20)
 
 **Context**
