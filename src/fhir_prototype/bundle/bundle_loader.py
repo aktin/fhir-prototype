@@ -11,6 +11,9 @@ from fhir_prototype.bundle.errors import InvalidBundleError
 
 logger = logging.getLogger(__name__)
 
+# Largest uncompressed size of one ZIP entry. Larger entries are skipped before they are read.
+MAX_ENTRY_BYTES = 100 * 1024 * 1024
+
 
 def _read_entry(archive: zipfile.ZipFile, name: str, source: str) -> str:
   try:
@@ -65,9 +68,10 @@ def load_zip(path: str | Path) -> dict[str, dict[str, Any]]:
   """Read all bundles from the JSON files in the root of a ZIP archive.
 
   Returns a dict from file name to bundle, sorted by file name. Entries that
-  are not valid JSON or not a Bundle are skipped with a warning. Entries that
-  cannot be read raise InvalidBundleError, because they point to a damaged
-  archive.
+  are not valid JSON or not a Bundle, or larger than MAX_ENTRY_BYTES when
+  uncompressed, are skipped with a warning. Entries that cannot be read raise
+  InvalidBundleError, because they point to a damaged archive. Entry names
+  that differ only in case count as duplicates.
   """
   try:
     archive = zipfile.ZipFile(path)
@@ -78,13 +82,18 @@ def load_zip(path: str | Path) -> dict[str, dict[str, Any]]:
     names = _bundle_names(archive)
     if not names:
       raise InvalidBundleError(f"{path} contains no JSON files")
-    duplicates = [name for name, count in Counter(names).items() if count > 1]
+    counts = Counter(name.lower() for name in names)
+    duplicates = sorted({name for name in names if counts[name.lower()] > 1})
     if duplicates:
       raise InvalidBundleError(f"{path} contains duplicate entries: {', '.join(duplicates)}")
 
     bundles: dict[str, dict[str, Any]] = {}
     for name in names:
       source = f"{path}:{name}"
+      size = archive.getinfo(name).file_size
+      if size > MAX_ENTRY_BYTES:
+        logger.warning("Skipping ZIP entry: %s is %d bytes, above the size limit of %d bytes", source, size, MAX_ENTRY_BYTES)
+        continue
       text = _read_entry(archive, name, source)
       try:
         bundles[name] = _parse_bundle(text, source)
