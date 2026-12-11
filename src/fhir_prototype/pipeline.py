@@ -10,7 +10,7 @@ from fhir_prototype.bundle.errors import InvalidBundleError, UnresolvedReference
 from fhir_prototype.bundle.frames import bundle_to_frames
 from fhir_prototype.importer import Importer
 from fhir_prototype.mapping.facts import build_facts
-from fhir_prototype.mapping.mapping import load_mapping
+from fhir_prototype.mapping.mapping import Rules, load_mapping
 from fhir_prototype.validation.result import ValidationResult
 from fhir_prototype.validation.validator import BundleValidator, NoValidation
 
@@ -56,7 +56,7 @@ def _run_bundle(
   bundle: dict[str, Any],
   importer: Importer,
   validator: BundleValidator,
-  mapping: dict[str, dict[str, Any]],
+  mapping: Rules,
   stats: ImportStats,
 ) -> None:
   """Run all steps for one bundle and hand the result to the importer.
@@ -76,7 +76,7 @@ def run(
   zip_path: str | Path,
   importer: Importer,
   validator: BundleValidator = NoValidation(),
-  mapping: dict[str, dict[str, Any]] | None = None,
+  mapping: Rules | None = None,
 ) -> ImportStats:
   """Run the pipeline for every bundle in a ZIP file and return its stats.
 
