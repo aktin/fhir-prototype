@@ -5,6 +5,7 @@ from pathlib import Path
 
 import pytest
 
+from fhir_prototype.bundle import bundle_loader
 from fhir_prototype.bundle.bundle_loader import load_bundle, load_zip
 from fhir_prototype.bundle.errors import InvalidBundleError
 from helpers import FIXTURES, PATIENT, make_bundle, write_zip
@@ -181,6 +182,47 @@ def test_load_zip_rejects_duplicate_entry_names(tmp_path: Path) -> None:
       archive.writestr("bundle.json", json.dumps(make_bundle(PATIENT)))
 
   with pytest.raises(InvalidBundleError, match=r"delivery\.zip.*duplicate.*bundle\.json"):
+    load_zip(path)
+
+
+def test_load_zip_rejects_entry_names_that_differ_only_in_case(tmp_path: Path) -> None:
+  bundle = json.dumps(make_bundle(PATIENT))
+  path = write_zip(tmp_path / "delivery.zip", {"a.json": bundle, "A.JSON": bundle, "b.json": bundle})
+
+  with pytest.raises(InvalidBundleError, match=r"delivery\.zip.*duplicate.*A\.JSON, a\.json"):
+    load_zip(path)
+
+
+def test_load_zip_skips_entry_above_size_limit_with_warning(
+  tmp_path: Path, monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture
+) -> None:
+  small = json.dumps(make_bundle(PATIENT))
+  monkeypatch.setattr(bundle_loader, "MAX_ENTRY_BYTES", len(small))
+  path = write_zip(tmp_path / "delivery.zip", {"small.json": small, "big.json": small + " "})
+
+  bundles = load_zip(path)
+
+  assert list(bundles) == ["small.json"]
+  assert len(caplog.records) == 1
+  assert re.search(r"delivery\.zip:big\.json.*size limit", caplog.records[0].getMessage())
+
+
+def test_load_zip_does_not_read_past_a_forged_size(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+  monkeypatch.setattr(bundle_loader, "MAX_ENTRY_BYTES", 1000)
+  content = json.dumps(make_bundle(PATIENT)) + " " * 10_000
+  path = tmp_path / "delivery.zip"
+  with zipfile.ZipFile(path, "w", compression=zipfile.ZIP_DEFLATED) as archive:
+    archive.writestr("bundle.json", content)
+
+  # Forge the uncompressed size in the central directory, which zipfile uses as ZipInfo.file_size.
+  data = bytearray(path.read_bytes())
+  size_offset = data.index(b"PK\x01\x02") + 24
+  data[size_offset : size_offset + 4] = (100).to_bytes(4, "little")
+  path.write_bytes(bytes(data))
+  with zipfile.ZipFile(path) as archive:
+    assert archive.getinfo("bundle.json").file_size == 100
+
+  with pytest.raises(InvalidBundleError, match=r"delivery\.zip:bundle\.json could not be read"):
     load_zip(path)
 
 
