@@ -60,8 +60,10 @@ def test_to_observation_facts_uses_fixed_provider_id():
     assert _rows(_fact()).iloc[0]["provider_id"] == "@"
 
 
-def test_to_observation_facts_uses_resource_id_as_sourcesystem_cd():
-    assert _rows(_fact(resource_id="icu-rass-8e8c3cbd8f5b")).iloc[0]["sourcesystem_cd"] == "icu-rass-8e8c3cbd8f5b"
+def test_to_observation_facts_uses_one_sourcesystem_cd_for_all_facts():
+    rows = _rows(_fact(resource_id="obs-1"), _fact(resource_id="obs-2", start_date="2024-06-03T14:30:00Z"))
+    # One fixed code, so that a reimport (#21) finds all facts of this import for an encounter.
+    assert list(rows["sourcesystem_cd"]) == ["FHIR", "FHIR"]
 
 
 def test_to_observation_facts_converts_dates_to_local_time_without_zone():

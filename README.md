@@ -86,15 +86,16 @@ uv run fhir-import --help
 ```
 
 At the end, the command prints a summary to stdout: bundles in the ZIP, imported and
-skipped bundles, removed invalid resources, unmapped rows, new patients and written facts.
+skipped bundles, removed invalid resources, unmapped rows, new patients, new and updated
+encounters and written facts.
 Warnings about skipped bundles are printed to the terminal. The exit code is 0
 on success, 2 if the ZIP file or the `.env` file is missing or invalid, and 1 if
 no bundle could be imported or a database error occurs.
 
-The command does not validate the bundles yet. An encounter that was imported
-before cannot be imported again yet (#21): the command stops with a key error
-(`UniqueViolation`). The bundles imported before it stay in the database, the
-failed bundle is rolled back.
+The command does not validate the bundles yet. If an encounter was imported
+before, its facts from this import are replaced by the facts of the new bundle,
+facts of other sources stay. Every delivery must therefore be a complete
+export of its encounters, not only the changes since the last one (see `decisions.md`).
 
 ## Offline validation
 

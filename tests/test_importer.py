@@ -96,7 +96,7 @@ def _facts(conn, encounter_num):
     return conn.execute(
         "SELECT patient_num, concept_cd, provider_id, start_date, modifier_cd, instance_num, valtype_cd, nval_num,"
         " units_cd, end_date, sourcesystem_cd, import_date FROM observation_fact WHERE encounter_num = %s"
-        " ORDER BY start_date, concept_cd, sourcesystem_cd",
+        " ORDER BY start_date, concept_cd, sourcesystem_cd, modifier_cd, instance_num",
         (encounter_num,),
     ).fetchall()
 
@@ -117,7 +117,11 @@ def test_i2b2_importer_writes_fact_values(db):
     I2b2Importer(db, SETTINGS).write("bundle_min.json", frames, result)
     facts = _facts(db, find_encounter_num(db, ENCOUNTER_IDE))
     # The row of the fact, not one of its modifier rows.
-    rass = next(fact for fact in facts if fact[10] == "icu-rass-8e8c3cbd8f5b" and fact[4] == "@")
+    rass = next(
+        fact
+        for fact in facts
+        if fact[1] == "SNOMED:1345050000" and fact[3] == datetime(2024, 6, 3, 15, 30) and fact[4] == "@"
+    )
     # 13:30 UTC is 15:30 local summer time. No unit and no end date are NULL, not "NaN".
     assert rass[1:11] == (
         "SNOMED:1345050000",
@@ -129,7 +133,7 @@ def test_i2b2_importer_writes_fact_values(db):
         -4,
         None,
         None,
-        "icu-rass-8e8c3cbd8f5b",
+        "FHIR",
     )
     assert rass[11] is not None
 
@@ -152,10 +156,88 @@ def test_i2b2_importer_writes_nothing_of_bundle_if_a_fact_fails(db):
         I2b2Importer(db, SETTINGS).write("bundle_min.json", frames, result)
     assert find_patient_num(db, PATIENT_IDE) is None
     assert find_encounter_num(db, ENCOUNTER_IDE) is None
-    count = db.execute(
-        "SELECT COUNT(*) FROM observation_fact WHERE sourcesystem_cd = %s", ("icu-rass-8e8c3cbd8f5b",)
-    ).fetchone()
+    count = db.execute("SELECT COUNT(*) FROM observation_fact WHERE sourcesystem_cd = %s", ("FHIR",)).fetchone()
     assert count == (0,)
+
+
+# identifier.value of the Encounter in bundle_max_2.json.
+MAX_2_ENCOUNTER_IDE = encounter_ide(SETTINGS, "E-0009877")
+RASS = "SNOMED:1345050000"
+
+
+def _bundle_max_2():
+    """Frames and facts of bundle_max_2.json as the pipeline builds them: 241 rows with modifiers, 40 unmapped."""
+    index = BundleIndex(json.loads((FIXTURES / "bundle_max_2.json").read_text(encoding="utf-8")))
+    return parse_dates(bundle_to_frames(index)), build_facts(index, load_mapping())
+
+
+def test_i2b2_importer_gives_same_facts_if_bundle_is_imported_twice(db):
+    frames, result = _bundle_max_2()
+    importer = I2b2Importer(db, SETTINGS)
+    importer.write("bundle_max_2.json", frames, result)
+    encounter_num = find_encounter_num(db, MAX_2_ENCOUNTER_IDE)
+    first = _facts(db, encounter_num)
+    importer.write("bundle_max_2.json", frames, result)
+    second = _facts(db, encounter_num)
+    assert len(first) == 241
+    # Same rows except the import dates, which are the time of each import.
+    assert [fact[:11] for fact in second] == [fact[:11] for fact in first]
+
+
+def test_i2b2_importer_replaces_facts_of_changed_bundle(db):
+    frames, result = _bundle_max_2()
+    importer = I2b2Importer(db, SETTINGS)
+    importer.write("bundle_max_2.json", frames, result)
+    # The next delivery has only the RASS facts of the encounter, with a new value.
+    changed = result.facts[result.facts["concept_cd"] == RASS].copy()
+    changed.loc[changed["modifier_cd"] == "@", "nval_num"] = 3
+    importer.write("bundle_max_2.json", frames, MappingResult(facts=changed, unmapped=result.unmapped))
+    facts = _facts(db, find_encounter_num(db, MAX_2_ENCOUNTER_IDE))
+    assert len(facts) == len(changed)
+    assert {fact[1] for fact in facts} == {RASS}
+    assert {fact[7] for fact in facts if fact[4] == "@"} == {3}
+
+
+def test_i2b2_importer_keeps_facts_of_other_sources_on_reimport(db):
+    frames, result = _bundle_max_2()
+    importer = I2b2Importer(db, SETTINGS)
+    importer.write("bundle_max_2.json", frames, result)
+    encounter_num = find_encounter_num(db, MAX_2_ENCOUNTER_IDE)
+    patient_num = _facts(db, encounter_num)[0][0]
+    # A fact of the same encounter from another import, for example the CDA import.
+    db.execute(
+        "INSERT INTO observation_fact (encounter_num, patient_num, concept_cd, provider_id, start_date, modifier_cd,"
+        " instance_num, sourcesystem_cd) VALUES (%s, %s, 'AKTIN:TEST', '@', '2024-01-01', '@', 1, 'CDA')",
+        (encounter_num, patient_num),
+    )
+    importer.write("bundle_max_2.json", frames, result)
+    facts = _facts(db, encounter_num)
+    assert len(facts) == 242
+    assert [fact[1] for fact in facts if fact[10] == "CDA"] == ["AKTIN:TEST"]
+
+
+def test_i2b2_importer_keeps_old_facts_if_reimport_fails(db):
+    frames, result = _bundle_max_2()
+    importer = I2b2Importer(db, SETTINGS)
+    importer.write("bundle_max_2.json", frames, result)
+    encounter_num = find_encounter_num(db, MAX_2_ENCOUNTER_IDE)
+    before = _facts(db, encounter_num)
+    broken = result.facts.copy()
+    # concept_cd is varchar(50): the insert fails after the old facts were deleted.
+    broken.loc[broken.index[-1], "concept_cd"] = "X" * 51
+    with pytest.raises(psycopg.errors.StringDataRightTruncation):
+        importer.write("bundle_max_2.json", frames, MappingResult(facts=broken, unmapped=result.unmapped))
+    assert _facts(db, encounter_num) == before
+    # The failed reimport is rolled back, so it does not count as an update.
+    assert (importer.new_encounters, importer.updated_encounters) == (1, 0)
+
+
+def test_i2b2_importer_counts_new_and_updated_encounters(db):
+    importer = I2b2Importer(db, SETTINGS)
+    importer.write("bundle_min.json", *_bundle_min())
+    importer.write("bundle_max_2.json", *_bundle_max_2())
+    importer.write("bundle_max_2.json", *_bundle_max_2())
+    assert (importer.new_encounters, importer.updated_encounters) == (2, 1)
 
 
 def test_i2b2_importer_counts_new_patients_and_written_facts(db):
@@ -185,7 +267,16 @@ def test_csv_importer_has_no_summary(tmp_path):
     assert CsvImporter(tmp_path).summary() == {}
 
 
-def test_i2b2_importer_summary_shows_new_patients_and_written_facts(db):
+def test_i2b2_importer_summary_shows_patients_encounters_and_facts(db):
     importer = I2b2Importer(db, SETTINGS)
     importer.write("bundle_min.json", *_bundle_min())
-    assert importer.summary() == {"New patients": 1, "Facts written": 61}
+    importer.write("bundle_max_2.json", *_bundle_max_2())
+    importer.write("bundle_max_2.json", *_bundle_max_2())
+    # In the order of the summary: the facts of the reimport replace the old ones, but count as written again.
+    # 61 rows for bundle_min.json and 241 for bundle_max_2.json, modifier rows included.
+    assert list(importer.summary().items()) == [
+        ("New patients", 2),
+        ("New encounters", 2),
+        ("Updated encounters", 1),
+        ("Facts written", 543),
+    ]
