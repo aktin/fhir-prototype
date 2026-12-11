@@ -7,7 +7,7 @@ from pathlib import Path
 
 import psycopg
 
-from fhir_prototype.bundle.bundle_loader import InvalidBundleError
+from fhir_prototype.bundle.errors import InvalidBundleError
 from fhir_prototype.i2b2.database import connect
 from fhir_prototype.i2b2.importer import I2b2Importer
 from fhir_prototype.importer import Importer

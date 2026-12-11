@@ -6,7 +6,7 @@ from typing import Any
 import pandas as pd
 import pytest
 
-from fhir_prototype.bundle.bundle_loader import InvalidBundleError
+from fhir_prototype.bundle.errors import InvalidBundleError
 from fhir_prototype.bundle.frames import BundleFrames
 from fhir_prototype.importer import CsvImporter, Importer
 from fhir_prototype.mapping.facts import MappingResult

@@ -4,8 +4,9 @@ from typing import Any
 import pandas as pd
 import pytest
 
-from fhir_prototype.bundle.bundle_index import BundleIndex, Resource, UnresolvedReferenceError
+from fhir_prototype.bundle.bundle_index import BundleIndex, Resource
 from fhir_prototype.bundle.bundle_loader import load_bundle
+from fhir_prototype.bundle.errors import UnresolvedReferenceError
 from fhir_prototype.mapping.facts import (
   FACT_COLUMNS,
   MappingResult,

@@ -5,7 +5,8 @@ from pathlib import Path
 
 import pytest
 
-from fhir_prototype.bundle.bundle_loader import InvalidBundleError, load_bundle, load_zip
+from fhir_prototype.bundle.bundle_loader import load_bundle, load_zip
+from fhir_prototype.bundle.errors import InvalidBundleError
 from helpers import FIXTURES, PATIENT, make_bundle, write_zip
 
 

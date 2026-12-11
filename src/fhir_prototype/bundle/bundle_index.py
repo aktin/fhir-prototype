@@ -1,12 +1,8 @@
 from typing import Any
 
-from fhir_prototype.bundle.bundle_loader import InvalidBundleError
+from fhir_prototype.bundle.errors import InvalidBundleError, UnresolvedReferenceError
 
 Resource = dict[str, Any]
-
-
-class UnresolvedReferenceError(KeyError):
-  """Raised when a reference points to no resource in the bundle."""
 
 
 class BundleIndex:

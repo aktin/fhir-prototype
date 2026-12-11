@@ -7,11 +7,9 @@ from collections import Counter
 from pathlib import Path
 from typing import Any
 
+from fhir_prototype.bundle.errors import InvalidBundleError
+
 logger = logging.getLogger(__name__)
-
-
-class InvalidBundleError(ValueError):
-  """Raised when the input is not a usable FHIR bundle."""
 
 
 def _read_entry(archive: zipfile.ZipFile, name: str, source: str) -> str:

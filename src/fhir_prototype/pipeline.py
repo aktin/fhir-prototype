@@ -3,9 +3,10 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
-from fhir_prototype.bundle.bundle_index import BundleIndex, UnresolvedReferenceError
-from fhir_prototype.bundle.bundle_loader import InvalidBundleError, count_bundle_entries, load_zip
+from fhir_prototype.bundle.bundle_index import BundleIndex
+from fhir_prototype.bundle.bundle_loader import count_bundle_entries, load_zip
 from fhir_prototype.bundle.dates import parse_dates
+from fhir_prototype.bundle.errors import InvalidBundleError, UnresolvedReferenceError
 from fhir_prototype.bundle.frames import bundle_to_frames
 from fhir_prototype.importer import Importer
 from fhir_prototype.mapping.facts import build_facts
