@@ -12,18 +12,18 @@ ENV = Path(__file__).parents[1] / ".env"
 
 @pytest.fixture
 def connection():
-    if not ENV.exists():
-        pytest.skip(f"no {ENV}")
-    try:
-        conn = connect(load_settings(ENV))
-    except psycopg.OperationalError as error:
-        pytest.skip(f"no test database: {error}")
-    with conn:
-        yield conn
+  if not ENV.exists():
+    pytest.skip(f"no {ENV}")
+  try:
+    conn = connect(load_settings(ENV))
+  except psycopg.OperationalError as error:
+    pytest.skip(f"no test database: {error}")
+  with conn:
+    yield conn
 
 
 @pytest.fixture
 def db(connection):
-    # Test rows are inserted inside this transaction and rolled back afterwards, so the test DWH stays clean.
-    with connection.transaction(force_rollback=True):
-        yield connection
+  # Test rows are inserted inside this transaction and rolled back afterwards, so the test DWH stays clean.
+  with connection.transaction(force_rollback=True):
+    yield connection
