@@ -70,7 +70,9 @@ the ZIP (for example `output/bundle_min/`) with four files:
 | `facts.csv`      | rows that have an i2b2 concept and can be imported                 |
 | `unmapped.csv`   | rows without a concept in the mapping table, they are not imported |
 
-Bundles that cannot be processed are skipped with a warning.
+Bundles that cannot be processed are skipped with a warning. This includes JSON
+files larger than 100 MB when uncompressed. A ZIP with two JSON files of the same
+name, case ignored (for example `a.json` and `A.JSON`), is rejected as a whole.
 
 ### Import into the DWH
 
