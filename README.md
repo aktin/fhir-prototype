@@ -94,7 +94,8 @@ no bundle could be imported or a database error occurs.
 
 The command does not validate the bundles yet. If an encounter was imported
 before, its facts from this import are replaced by the facts of the new bundle,
-facts of other sources stay (see `decisions.md`).
+facts of other sources stay. Every delivery must therefore be a complete
+export of its encounters, not only the changes since the last one (see `decisions.md`).
 
 ## Offline validation
 
