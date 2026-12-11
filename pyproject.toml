@@ -31,11 +31,18 @@ dev = [
 
 [tool.ruff]
 src = ["src", "tests"]
-line-length = 120
+line-length = 150
+indent-width = 2
+
+[tool.ruff.format]
+indent-style = "space"
 
 [tool.ruff.lint]
+select = ["E", "F", "I", "UP", "B"]
 ignore = ["B008"]
-extend-select = ["I"]
+
+[tool.ruff.lint.pydocstyle]
+convention = "google"
 
 [tool.mypy]
 files = ["src"]
