@@ -1,9 +1,9 @@
 import pytest
 
-from fhir_prototype.bundle_index import BundleIndex, Resource
-from fhir_prototype.bundle_loader import load_bundle
-from fhir_prototype.facts import _profile, _resolve, _rule_of
-from fhir_prototype.mapping import load_mapping
+from fhir_prototype.bundle.bundle_index import BundleIndex, Resource
+from fhir_prototype.bundle.bundle_loader import load_bundle
+from fhir_prototype.mapping.facts import _profile, _resolve, _rule_of
+from fhir_prototype.mapping.mapping import load_mapping
 from helpers import FIXTURES
 
 FIXTURE_NAMES = ["bundle_min.json", "bundle_max_1.json", "bundle_max_2.json"]

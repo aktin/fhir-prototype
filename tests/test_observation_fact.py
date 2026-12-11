@@ -3,8 +3,8 @@ from typing import Any
 
 import pandas as pd
 
-from fhir_prototype.facts import FACT_COLUMNS
-from fhir_prototype.observation_fact import OBSERVATION_FACT_COLUMNS, to_observation_facts
+from fhir_prototype.i2b2.observation_fact import OBSERVATION_FACT_COLUMNS, to_observation_facts
+from fhir_prototype.mapping.facts import FACT_COLUMNS
 
 IMPORT_TIME = datetime(2024, 6, 10, 12, 0, tzinfo=UTC)
 

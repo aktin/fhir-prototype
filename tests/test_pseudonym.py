@@ -1,6 +1,6 @@
 import pytest
 
-from fhir_prototype.pseudonym import anonymize, encounter_ide, patient_ide
+from fhir_prototype.i2b2.pseudonym import anonymize, encounter_ide, patient_ide
 from fhir_prototype.settings import Settings
 
 PATIENT_ROOT = "1.2.276.0.76.4.8"

@@ -4,9 +4,9 @@ from typing import Any
 import pandas as pd
 import pytest
 
-from fhir_prototype.bundle_index import BundleIndex, Resource, UnresolvedReferenceError
-from fhir_prototype.bundle_loader import load_bundle
-from fhir_prototype.facts import (
+from fhir_prototype.bundle.bundle_index import BundleIndex, Resource, UnresolvedReferenceError
+from fhir_prototype.bundle.bundle_loader import load_bundle
+from fhir_prototype.mapping.facts import (
   FACT_COLUMNS,
   MappingResult,
   _device_category,
@@ -17,7 +17,7 @@ from fhir_prototype.facts import (
   _split,
   build_facts,
 )
-from fhir_prototype.mapping import load_mapping
+from fhir_prototype.mapping.mapping import load_mapping
 from helpers import (
   BASE,
   ENCOUNTER,

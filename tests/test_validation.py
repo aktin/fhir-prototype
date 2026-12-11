@@ -9,9 +9,9 @@ from typing import Any
 
 import pytest
 
-from fhir_prototype.bundle_index import Resource
-from fhir_prototype.mapping import load_mapping
-from fhir_prototype.validation import (
+from fhir_prototype.bundle.bundle_index import Resource
+from fhir_prototype.mapping.mapping import load_mapping
+from fhir_prototype.validation.validator import (
   ConsoleReporter,
   HapiValidator,
   NoValidation,
@@ -142,7 +142,7 @@ URL = "https://example.org/Observation/o1"
 
 
 def test_console_reporter_writes_one_line_per_message(caplog: pytest.LogCaptureFixture) -> None:
-  caplog.set_level(logging.INFO, logger="fhir_prototype.validation")
+  caplog.set_level(logging.INFO, logger="fhir_prototype.validation.validator")
   error = _issue("error", "slice not found", "Bundle.entry[1].resource/*Observation/o1*/.code")
   warning = _issue("warning", "no performer", "Bundle.entry[1].resource/*Observation/o1*/")
   information = _issue("information", "no terminology server", "Bundle.entry[1].resource")
@@ -293,7 +293,7 @@ def test_hapi_validator_calls_validator_for_r4_offline(make_validator: MakeValid
 
 
 def test_hapi_validator_passes_only_selected_resources(make_validator: MakeValidator, caplog: pytest.LogCaptureFixture) -> None:
-  caplog.set_level(logging.INFO, logger="fhir_prototype.validation")
+  caplog.set_level(logging.INFO, logger="fhir_prototype.validation.validator")
   validator, fake = make_validator(_outcome())
   other = make_observation(id="o2", meta={"profile": [OTHER]})
 

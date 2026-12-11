@@ -3,8 +3,8 @@ import re
 import psycopg
 import pytest
 
-from fhir_prototype.encounter import create_encounter, find_encounter_num
-from fhir_prototype.patient import create_patient
+from fhir_prototype.i2b2.encounter import create_encounter, find_encounter_num
+from fhir_prototype.i2b2.patient import create_patient
 from helpers import Connection
 
 

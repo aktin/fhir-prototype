@@ -2,7 +2,7 @@ from dataclasses import replace
 
 import pandas as pd
 
-from fhir_prototype.frames import BundleFrames
+from fhir_prototype.bundle.frames import BundleFrames
 
 
 def to_datetime(df: pd.DataFrame, columns: list[str], *, utc: bool = True) -> pd.DataFrame:

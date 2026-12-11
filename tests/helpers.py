@@ -5,7 +5,7 @@ from typing import Any
 
 import psycopg
 
-from fhir_prototype.bundle_index import Resource
+from fhir_prototype.bundle.bundle_index import Resource
 
 BASE = "https://fhir.example.org"
 PATIENT = {"resourceType": "Patient", "id": "p1"}

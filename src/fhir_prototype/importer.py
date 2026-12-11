@@ -5,12 +5,12 @@ from typing import Any
 
 import psycopg
 
-from fhir_prototype.encounter import create_encounter, find_encounter_num
-from fhir_prototype.facts import MappingResult
-from fhir_prototype.frames import BundleFrames
-from fhir_prototype.observation_fact import OBSERVATION_FACT_COLUMNS, SOURCESYSTEM_CD, to_observation_facts
-from fhir_prototype.patient import create_patient, find_patient_num
-from fhir_prototype.pseudonym import encounter_ide, patient_ide
+from fhir_prototype.bundle.frames import BundleFrames
+from fhir_prototype.i2b2.encounter import create_encounter, find_encounter_num
+from fhir_prototype.i2b2.observation_fact import OBSERVATION_FACT_COLUMNS, SOURCESYSTEM_CD, to_observation_facts
+from fhir_prototype.i2b2.patient import create_patient, find_patient_num
+from fhir_prototype.i2b2.pseudonym import encounter_ide, patient_ide
+from fhir_prototype.mapping.facts import MappingResult
 from fhir_prototype.settings import Settings
 
 # The column names are constants of this package, the values are always parameters.

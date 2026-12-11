@@ -1,8 +1,8 @@
 import pandas as pd
 
-from fhir_prototype.bundle_index import BundleIndex, Resource
-from fhir_prototype.dates import parse_dates, to_datetime
-from fhir_prototype.frames import BundleFrames, bundle_to_frames
+from fhir_prototype.bundle.bundle_index import BundleIndex, Resource
+from fhir_prototype.bundle.dates import parse_dates, to_datetime
+from fhir_prototype.bundle.frames import BundleFrames, bundle_to_frames
 from helpers import PATIENT, make_bundle, make_encounter
 
 

@@ -147,7 +147,7 @@ reads the profile URLs from the mapping and collects them from the filled packag
 profiles, extensions, value sets and code systems:
 
 ```bash
-uv run python -m fhir_prototype.profile_set
+uv run python -m fhir_prototype.validation.profile_set
 ```
 
 It writes the resources as JSON files into `validation/profiles/` (about 5 MB, ignored by git) and lists the mapping
@@ -165,21 +165,21 @@ java -Duser.home="$PWD/validation/fhir-home" -jar validation/validator_cli.jar \
 
 The result is the same as with the ICU package. With `-version 4.0.1` the validator still loads the FHIR core,
 terminology and extension packages on its own, so the package cache must keep them. They are listed in
-`VALIDATOR_PACKAGES` in `src/fhir_prototype/profile_set.py` (about 300 MB). A machine that only validates needs these
+`VALIDATOR_PACKAGES` in `src/fhir_prototype/validation/profile_set.py` (about 300 MB). A machine that only validates needs these
 packages and the folder, not the whole cache.
 
 ### Validate bundles in the pipeline
 
-`HapiValidator` in `src/fhir_prototype/validation.py` runs the validator for each bundle. It needs Java, the jar, the
+`HapiValidator` in `src/fhir_prototype/validation/validator.py` runs the validator for each bundle. It needs Java, the jar, the
 filled package cache and the minimal profile folder from the steps above:
 
 ```bash
 uv run python -c "
 from pathlib import Path
 from fhir_prototype.importer import CsvImporter
-from fhir_prototype.mapping import load_mapping
+from fhir_prototype.mapping.mapping import load_mapping
 from fhir_prototype.pipeline import run
-from fhir_prototype.validation import HapiValidator
+from fhir_prototype.validation.validator import HapiValidator
 
 validator = HapiValidator(
     profiles=set(load_mapping()),
@@ -212,7 +212,7 @@ cache or the profile folder is missing.
 
 ## Mapping
 
-`src/fhir_prototype/icu_mapping.json` is the single source of truth for step 3.
+`src/fhir_prototype/mapping/icu_mapping.json` is the single source of truth for step 3.
 Only resources whose profile is described there become facts. The code knows
 no profiles, so supporting a new profile means adding an entry to this file,
 not changing Python.
@@ -348,7 +348,11 @@ GitHub asks the code owners in `.github/CODEOWNERS` for a review of every pull r
 ## Project structure
 
 ```
-src/fhir_prototype/  the package
+src/fhir_prototype/  the package: cli, pipeline, settings, importer (Importer, CsvImporter)
+  bundle/            read the ZIP, index the bundle, tables of patients and encounters, dates
+  mapping/           icu_mapping.json and the translation of resources into facts
+  validation/        HAPI validator and the profile set it validates against
+  i2b2/              database, patient, encounter, observation_fact, pseudonym, I2b2Importer
 tests/               pytest suite
 validation/          validator cache and profiles, see Offline validation
 dev/                 compose override for the test database
