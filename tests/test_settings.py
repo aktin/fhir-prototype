@@ -18,92 +18,92 @@ cda.encounter.root.preset=1.2.276.0.76.3.87686
 """
 
 EXPECTED = Settings(
-    username="i2b2crcdata",
-    password="demouser",
-    connection_url="jdbc:postgresql://localhost:5432/aktin?searchPath=i2b2crcdata",
-    pseudonym_salt="s3cr3t",
-    pseudonym_algorithm="SHA-1",
-    patient_root="1.2.276.0.76.4.8",
-    encounter_root="1.2.276.0.76.3.87686",
+  username="i2b2crcdata",
+  password="demouser",
+  connection_url="jdbc:postgresql://localhost:5432/aktin?searchPath=i2b2crcdata",
+  pseudonym_salt="s3cr3t",
+  pseudonym_algorithm="SHA-1",
+  patient_root="1.2.276.0.76.4.8",
+  encounter_root="1.2.276.0.76.3.87686",
 )
 
 KEYS = [line.split("=", 1)[0] for line in COMPLETE.splitlines()]
 
 
 def _write(tmp_path, text):
-    path = tmp_path / ".env"
-    path.write_text(text, encoding="utf-8")
-    return path
+  path = tmp_path / ".env"
+  path.write_text(text, encoding="utf-8")
+  return path
 
 
 def _replace(key, line):
-    return "".join(f"{line}\n" if old.startswith(f"{key}=") else f"{old}\n" for old in COMPLETE.splitlines())
+  return "".join(f"{line}\n" if old.startswith(f"{key}=") else f"{old}\n" for old in COMPLETE.splitlines())
 
 
 def test_load_settings_reads_all_keys(tmp_path):
-    assert load_settings(_write(tmp_path, COMPLETE)) == EXPECTED
+  assert load_settings(_write(tmp_path, COMPLETE)) == EXPECTED
 
 
 def test_load_settings_keeps_equal_signs_in_the_value(tmp_path):
-    text = _replace("connection-url", "connection-url=jdbc:postgresql://db:5432/aktin?searchPath=i2b2crcdata&ssl=true")
+  text = _replace("connection-url", "connection-url=jdbc:postgresql://db:5432/aktin?searchPath=i2b2crcdata&ssl=true")
 
-    settings = load_settings(_write(tmp_path, text))
+  settings = load_settings(_write(tmp_path, text))
 
-    assert settings.connection_url == "jdbc:postgresql://db:5432/aktin?searchPath=i2b2crcdata&ssl=true"
+  assert settings.connection_url == "jdbc:postgresql://db:5432/aktin?searchPath=i2b2crcdata&ssl=true"
 
 
 def test_load_settings_ignores_comments_empty_lines_and_spaces(tmp_path):
-    text = "# database of the AKTIN DWH\n\n" + "".join(
-        f"  {key} = {value}  \n\n" for key, value in (line.split("=", 1) for line in COMPLETE.splitlines())
-    )
+  text = "# database of the AKTIN DWH\n\n" + "".join(
+    f"  {key} = {value}  \n\n" for key, value in (line.split("=", 1) for line in COMPLETE.splitlines())
+  )
 
-    assert load_settings(_write(tmp_path, text)) == EXPECTED
+  assert load_settings(_write(tmp_path, text)) == EXPECTED
 
 
 def test_load_settings_allows_an_empty_salt(tmp_path):
-    settings = load_settings(_write(tmp_path, _replace("pseudonym.salt", "pseudonym.salt=")))
+  settings = load_settings(_write(tmp_path, _replace("pseudonym.salt", "pseudonym.salt=")))
 
-    assert settings.pseudonym_salt == ""
+  assert settings.pseudonym_salt == ""
 
 
 @pytest.mark.parametrize("key", KEYS)
 def test_load_settings_names_a_missing_key(tmp_path, key):
-    path = _write(tmp_path, _replace(key, "# removed"))
+  path = _write(tmp_path, _replace(key, "# removed"))
 
-    with pytest.raises(ValueError, match=re.escape(f"missing key {key}")):
-        load_settings(path)
+  with pytest.raises(ValueError, match=re.escape(f"missing key {key}")):
+    load_settings(path)
 
 
 def test_load_settings_allows_an_empty_algorithm(tmp_path):
-    # The P21 script then uses sha1, see fhir_prototype.pseudonym.
-    settings = load_settings(_write(tmp_path, _replace("pseudonym.algorithm", "pseudonym.algorithm=")))
+  # The P21 script then uses sha1, see fhir_prototype.pseudonym.
+  settings = load_settings(_write(tmp_path, _replace("pseudonym.algorithm", "pseudonym.algorithm=")))
 
-    assert settings.pseudonym_algorithm == ""
+  assert settings.pseudonym_algorithm == ""
 
 
 @pytest.mark.parametrize("key", [key for key in KEYS if key not in {"pseudonym.salt", "pseudonym.algorithm"}])
 def test_load_settings_names_an_empty_key(tmp_path, key):
-    path = _write(tmp_path, _replace(key, f"{key}="))
+  path = _write(tmp_path, _replace(key, f"{key}="))
 
-    with pytest.raises(ValueError, match=re.escape(f"empty key {key}")):
-        load_settings(path)
+  with pytest.raises(ValueError, match=re.escape(f"empty key {key}")):
+    load_settings(path)
 
 
 def test_load_settings_takes_the_last_value_of_a_repeated_key(tmp_path):
-    # As java.util.Properties, which the DWH uses for aktin.properties.
-    settings = load_settings(_write(tmp_path, COMPLETE + "username=other\n"))
+  # As java.util.Properties, which the DWH uses for aktin.properties.
+  settings = load_settings(_write(tmp_path, COMPLETE + "username=other\n"))
 
-    assert settings.username == "other"
+  assert settings.username == "other"
 
 
 def test_load_settings_names_the_line_without_equal_sign(tmp_path):
-    # Without the check, "pseudonym.salt" alone would silently give an empty salt.
-    path = _write(tmp_path, _replace("pseudonym.salt", "pseudonym.salt"))
+  # Without the check, "pseudonym.salt" alone would silently give an empty salt.
+  path = _write(tmp_path, _replace("pseudonym.salt", "pseudonym.salt"))
 
-    with pytest.raises(ValueError, match=re.escape("line 4 has no '='")):
-        load_settings(path)
+  with pytest.raises(ValueError, match=re.escape("line 4 has no '='")):
+    load_settings(path)
 
 
 def test_env_example_contains_all_keys():
-    # Raises if a key is missing or a required one is empty.
-    load_settings(ROOT / ".env.example")
+  # Raises if a key is missing or a required one is empty.
+  load_settings(ROOT / ".env.example")
