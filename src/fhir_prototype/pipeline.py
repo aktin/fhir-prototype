@@ -10,7 +10,8 @@ from fhir_prototype.bundle.frames import bundle_to_frames
 from fhir_prototype.importer import Importer
 from fhir_prototype.mapping.facts import build_facts
 from fhir_prototype.mapping.mapping import load_mapping
-from fhir_prototype.validation.validator import BundleValidator, NoValidation, ValidationResult
+from fhir_prototype.validation.result import ValidationResult
+from fhir_prototype.validation.validator import BundleValidator, NoValidation
 
 logger = logging.getLogger(__name__)
 

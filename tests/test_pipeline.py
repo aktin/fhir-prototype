@@ -11,7 +11,8 @@ from fhir_prototype.bundle.frames import BundleFrames
 from fhir_prototype.importer import CsvImporter, Importer
 from fhir_prototype.mapping.facts import MappingResult
 from fhir_prototype.pipeline import ImportStats, run
-from fhir_prototype.validation.validator import BundleValidator, ValidationResult
+from fhir_prototype.validation.result import ValidationResult
+from fhir_prototype.validation.validator import BundleValidator
 from helpers import BASE, ENCOUNTER, FIXTURES, PATIENT, make_bundle, make_encounter, make_observation, write_zip
 
 FIXTURE_NAMES = ["bundle_min.json", "bundle_max_1.json", "bundle_max_2.json"]

@@ -11,16 +11,9 @@ import pytest
 
 from fhir_prototype.bundle.bundle_index import Resource
 from fhir_prototype.mapping.mapping import load_mapping
-from fhir_prototype.validation.validator import (
-  ConsoleReporter,
-  HapiValidator,
-  NoValidation,
-  ValidationReporter,
-  ValidationResult,
-  link_messages,
-  outcome_result,
-  select_resources,
-)
+from fhir_prototype.validation.reporter import ConsoleReporter, ValidationReporter
+from fhir_prototype.validation.result import ValidationResult, link_messages, outcome_result
+from fhir_prototype.validation.validator import HapiValidator, NoValidation, select_resources
 from helpers import ENCOUNTER, FIXTURES, PATIENT, make_bundle, make_observation
 
 MAPPED = "https://example.org/StructureDefinition/heartrate"
@@ -142,7 +135,7 @@ URL = "https://example.org/Observation/o1"
 
 
 def test_console_reporter_writes_one_line_per_message(caplog: pytest.LogCaptureFixture) -> None:
-  caplog.set_level(logging.INFO, logger="fhir_prototype.validation.validator")
+  caplog.set_level(logging.INFO, logger="fhir_prototype.validation.reporter")
   error = _issue("error", "slice not found", "Bundle.entry[1].resource/*Observation/o1*/.code")
   warning = _issue("warning", "no performer", "Bundle.entry[1].resource/*Observation/o1*/")
   information = _issue("information", "no terminology server", "Bundle.entry[1].resource")
