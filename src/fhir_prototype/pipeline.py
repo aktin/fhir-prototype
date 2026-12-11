@@ -56,7 +56,7 @@ def _run_bundle(
   bundle: dict[str, Any],
   importer: Importer,
   validator: BundleValidator,
-  mapping: dict[str, dict[Any, Any]],
+  mapping: dict[str, dict[str, Any]],
   stats: ImportStats,
 ) -> None:
   """Run all steps for one bundle and hand the result to the importer.
@@ -76,13 +76,16 @@ def run(
   zip_path: str | Path,
   importer: Importer,
   validator: BundleValidator = NoValidation(),
+  mapping: dict[str, dict[str, Any]] | None = None,
 ) -> ImportStats:
   """Run the pipeline for every bundle in a ZIP file and return its stats.
 
-  Bundles that fail are skipped with a warning. Raises InvalidBundleError if
-  no bundle could be processed.
+  Without a mapping the one of the package is loaded. Bundles that fail are skipped with a warning.
+  Raises InvalidBundleError if no bundle could be processed.
   """
-  mapping = load_mapping()
+  # None and not load_mapping() as default: the default would be read at import time and shared by all calls.
+  if mapping is None:
+    mapping = load_mapping()
   bundles = load_zip(zip_path)
   stats = ImportStats(bundles_in_zip=count_bundle_entries(zip_path))
   # Entries that load_zip skipped as broken JSON are skipped bundles too.
