@@ -13,6 +13,8 @@ the resource `id` as `sourcesystem_cd` (#20) does not find a fact whose resource
 
 **Decision**
 
+- As in the CDA import, a later bundle holds the newest state of an encounter: the old facts of the encounter
+  from this import are deleted and the new ones are imported.
 - `sourcesystem_cd` is `FHIR` for all facts of the import. It is kept in one constant, `SOURCESYSTEM_CD`, and
   replaces the resource `id` of #20.
 - If the encounter of a bundle is already in `encounter_mapping`, its facts with this `sourcesystem_cd` are deleted
@@ -23,13 +25,14 @@ the resource `id` as `sourcesystem_cd` (#20) does not find a fact whose resource
 
 **Consequences**
 
-- This is only correct if every delivery contains the complete current state of the encounter. If CSV2FHIR sends
-  only the changes since the last delivery, a reimport deletes data.
+- Every delivery must be a complete export of its encounters. A delivery with only the changes since the last one
+  deletes data on reimport. The bundles are of type `collection`, which has no processing rules in FHIR (unlike
+  `transaction` or `batch`), so a bundle cannot say that it holds only changes. The PDMS can make complete and
+  incremental exports: which one is sent is a matter of communication and documentation.
 - The resource `id` is no longer stored.
 
 **Open questions**
 
-- Does CSV2FHIR send the complete state of an encounter or only the changes?
 - Which code should `sourcesystem_cd` have in the end (for example `FHIR`, `CSV2FHIR` or `NUM-RAPID`)?
 - Should `upload_id` hold one id per import run?
 
