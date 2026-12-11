@@ -7,15 +7,16 @@ import pandas as pd
 import psycopg
 import pytest
 
-from fhir_prototype.bundle_index import BundleIndex
-from fhir_prototype.dates import parse_dates
-from fhir_prototype.encounter import find_encounter_num
-from fhir_prototype.facts import MappingResult, build_facts
-from fhir_prototype.frames import BundleFrames, bundle_to_frames
-from fhir_prototype.importer import CsvImporter, I2b2Importer
-from fhir_prototype.mapping import load_mapping
-from fhir_prototype.patient import create_patient, find_patient_num
-from fhir_prototype.pseudonym import encounter_ide, patient_ide
+from fhir_prototype.bundle.bundle_index import BundleIndex
+from fhir_prototype.bundle.dates import parse_dates
+from fhir_prototype.bundle.frames import BundleFrames, bundle_to_frames
+from fhir_prototype.i2b2.encounter import find_encounter_num
+from fhir_prototype.i2b2.importer import I2b2Importer
+from fhir_prototype.i2b2.patient import create_patient, find_patient_num
+from fhir_prototype.i2b2.pseudonym import encounter_ide, patient_ide
+from fhir_prototype.importer import CsvImporter
+from fhir_prototype.mapping.facts import MappingResult, build_facts
+from fhir_prototype.mapping.mapping import load_mapping
 from fhir_prototype.settings import Settings
 from helpers import ENCOUNTER, PATIENT, Connection, make_bundle
 

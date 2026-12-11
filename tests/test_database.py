@@ -4,7 +4,7 @@ from typing import Any
 import psycopg
 import pytest
 
-from fhir_prototype.database import DatabaseAddress, connect, parse_jdbc_url
+from fhir_prototype.i2b2.database import DatabaseAddress, connect, parse_jdbc_url
 from fhir_prototype.settings import Settings
 from helpers import Connection
 

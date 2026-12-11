@@ -75,7 +75,7 @@ def test_load_settings_names_a_missing_key(tmp_path: Path, key: str) -> None:
 
 
 def test_load_settings_allows_an_empty_algorithm(tmp_path: Path) -> None:
-  # The P21 script then uses sha1, see fhir_prototype.pseudonym.
+  # The P21 script then uses sha1, see fhir_prototype.i2b2.pseudonym.
   settings = load_settings(_write(tmp_path, _replace("pseudonym.algorithm", "pseudonym.algorithm=")))
 
   assert settings.pseudonym_algorithm == ""

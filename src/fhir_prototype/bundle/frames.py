@@ -3,7 +3,7 @@ from typing import Any
 
 import pandas as pd
 
-from fhir_prototype.bundle_index import BundleIndex, Resource
+from fhir_prototype.bundle.bundle_index import BundleIndex, Resource
 
 PATIENT_COLUMNS = [
   "patient_id",

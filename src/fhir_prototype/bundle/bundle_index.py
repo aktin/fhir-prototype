@@ -1,6 +1,6 @@
 from typing import Any
 
-from fhir_prototype.bundle_loader import InvalidBundleError
+from fhir_prototype.bundle.bundle_loader import InvalidBundleError
 
 Resource = dict[str, Any]
 

@@ -4,7 +4,7 @@ from pathlib import Path
 import psycopg
 import pytest
 
-from fhir_prototype.database import connect
+from fhir_prototype.i2b2.database import connect
 from fhir_prototype.settings import load_settings
 from helpers import Connection
 

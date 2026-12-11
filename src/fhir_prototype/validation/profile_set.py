@@ -5,7 +5,7 @@ from collections.abc import Iterator
 from pathlib import Path
 from typing import Any
 
-from fhir_prototype.mapping import load_mapping
+from fhir_prototype.mapping.mapping import load_mapping
 
 RELEASE = "de.medizininformatikinitiative.kerndatensatz.icu#2027.0.0-ballot.3"
 PACKAGES_DIR = Path("validation/fhir-home/.fhir/packages")

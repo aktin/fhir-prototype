@@ -8,9 +8,9 @@ import psycopg
 import pytest
 
 from fhir_prototype import cli
-from fhir_prototype.facts import MappingResult
-from fhir_prototype.frames import BundleFrames
+from fhir_prototype.bundle.frames import BundleFrames
 from fhir_prototype.importer import Importer
+from fhir_prototype.mapping.facts import MappingResult
 from fhir_prototype.settings import Settings
 from helpers import ENCOUNTER, PATIENT, make_bundle, make_observation, write_zip
 

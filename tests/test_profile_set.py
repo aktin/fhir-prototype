@@ -4,7 +4,7 @@ from typing import Any
 
 import pytest
 
-from fhir_prototype.profile_set import build, collect, load_resources, load_urls, package_tree, write_profiles
+from fhir_prototype.validation.profile_set import build, collect, load_resources, load_urls, package_tree, write_profiles
 
 OBSERVATION = "http://hl7.org/fhir/StructureDefinition/Observation"
 EXTENSION = "http://hl7.org/fhir/StructureDefinition/Extension"

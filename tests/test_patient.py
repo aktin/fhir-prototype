@@ -3,7 +3,7 @@ import re
 import psycopg
 import pytest
 
-from fhir_prototype.patient import create_patient, find_patient_num
+from fhir_prototype.i2b2.patient import create_patient, find_patient_num
 from helpers import Connection
 
 
